@@ -195,7 +195,18 @@ export class Vault extends DurableObject {
     const m = req.method, q = url.searchParams, clean = (v) => String(v || "").normalize("NFC").replace(/[\u0000-\u001f\u007f/\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
     await this.move().catch((e) => console.error(e.message));
     const L = await this.files(true);
-    if (a === "list" && m === "GET") return json(L.books.map((k) => ({ id: k.id, title: k.title, author: k.author, size: k.size, cover: k.cover ? `/add/cover?id=${k.id}` : "" })));
+    if (a === "list" && m === "GET") return json({ books: L.books.map((k) => ({ id: k.id, title: k.title, author: k.author, size: k.size, cover: k.cover ? `/add/cover?id=${k.id}` : "" })), photos: L.photos.map((k) => k.slice(7)) });
+    if (a === "photo") {
+      const k = L.photos.find((x) => x === "photos/" + q.get("name"));
+      if (m === "PUT") {
+        const size = +req.headers.get("content-length"); if (!size || size > 6e6) throw new Fail(413, "That picture is too big.");
+        const buf = await req.arrayBuffer(), h = new Uint8Array(buf); if (h[0] !== 0xff || h[1] !== 0xd8) throw new Fail(415, "That file is not a picture.");
+        await this.env.FILES.put(`photos/${Date.now()}-${crypto.randomUUID().slice(0, 6)}.jpg`, buf); this.list = null; return json({ ok: 1 });
+      }
+      if (!k) throw new Fail(404, "That picture is already gone.");
+      if (m === "GET") return this.send(k, "image/jpeg", req);
+      if (m === "DELETE") { await this.env.FILES.delete(k); this.list = null; return json({ ok: 1 }); }
+    }
     if (a === "cover" && m === "GET") { const k = L.books.find((x) => x.id === q.get("id")); if (!k?.cover) throw new Fail(404, "Nothing here."); return this.send(k.cover, "image/jpeg", req); }
     if (a === "book" && m === "DELETE") {
       const k = L.books.find((x) => x.id === q.get("id")); if (!k) throw new Fail(404, "That book is already gone.");
@@ -271,7 +282,7 @@ export class Vault extends DurableObject {
     if (root === "books" || root === "photos") {
       // Files are looked up in the bucket's own list, never by a path from the browser.
       const L = await this.files(), [, id, ext] = /^([a-z0-9-]+)\.(pdf|jpg)$/.exec(a || "") || [];
-      if (root === "photos") { const k = L.photos[+id - 1]; if (!k) throw new Fail(404, "Nothing here."); return this.send(k, /png$/i.test(k) ? "image/png" : /webp$/i.test(k) ? "image/webp" : "image/jpeg", req); }
+      if (root === "photos") { const k = L.photos.find((x) => x === "photos/" + a); if (!k) throw new Fail(404, "Nothing here."); return this.send(k, /png$/i.test(k) ? "image/png" : /webp$/i.test(k) ? "image/webp" : "image/jpeg", req); }
       const k = L.books.find((x) => x.id === id); if (!k || (ext === "jpg" && !k.cover)) throw new Fail(404, "Nothing here.");
       return ext === "jpg" ? this.send(k.cover, "image/jpeg", req) : this.send(k.key, "application/pdf", req);
     }
@@ -283,7 +294,7 @@ export class Vault extends DurableObject {
     if (a === "today") {
       await this.move().catch((e) => console.error(e.message));
       const d = today(), p = this.poemFor(d), { photos } = await this.files().catch(() => ({ photos: [] })), bd = d.slice(5) === BIRTHDAY;
-      return json({ day: d, birthday: bd, name: NAME, from: FROM, hour: HOUR, photos: photos.map((_, i) => `/photos/${i + 1}.jpg`), poem: this.view(p) });
+      return json({ day: d, birthday: bd, name: NAME, from: FROM, hour: HOUR, photos: photos.map((k) => "/" + k), poem: this.view(p) });
     }
     if (a === "letter") { const o = await this.env.FILES.get("message.txt"); if (!o) throw new Fail(404, "The message is not here yet."); return json({ text: (await o.text()).trim() }); }
     if (a === "audio" && m === "GET") {

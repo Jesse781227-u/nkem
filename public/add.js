@@ -1,8 +1,9 @@
 import { $, h, toast, pdfjs } from "/common.js";
 const jobs = [], root = $("#add"), size = (n) => n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
 const input = h("input", { type: "file", accept: "application/pdf,.pdf", multiple: true, "aria-label": "Choose PDFs" });
+const pics = h("input", { type: "file", accept: "image/*", multiple: true, "aria-label": "Choose pictures" }), picMsg = h("p", { class: "msg", role: "status" }), wall = h("div", { class: "wall" });
 const list = h("div"), shelf = h("div"), go = h("button", { class: "btn go", hidden: true, onclick: send });
-root.append(h("h1", {}, "Add books"), h("p", { class: "quiet" }, "They go straight to her shelf. Only add books you have the right to share."), h("div", { class: "pick" }, h("div", { class: "btn plain" }, "Choose PDFs"), input), list, go, h("h2", {}, "On her shelf"), shelf);
+root.append(h("h1", {}, "Books and pictures"), h("p", { class: "quiet" }, "Books go straight to her shelf. Only add books you have the right to share."), h("div", { class: "pick" }, h("div", { class: "btn plain" }, "Choose PDFs"), input), list, go, h("h2", {}, "On her shelf"), shelf, h("h2", {}, "Pictures"), h("p", { class: "quiet" }, "One goes behind her morning lines each day, slightly blurred."), h("div", { class: "pick" }, h("div", { class: "btn plain" }, "Choose pictures"), pics), picMsg, wall);
 
 async function call(path, opt) {
   let r; try { r = await fetch("/add/" + path, opt); } catch { throw new Error("No connection. Try again."); }
@@ -54,13 +55,29 @@ async function send() {
   }
   go.disabled = input.disabled = false; count(); if (done) toast(done === 1 ? "Added. It's on her shelf." : `${done} books added.`);
 }
+// Shrinks a picture on the phone first. That keeps it quick and removes where and when it was taken.
+async function shrink(file) {
+  const url = URL.createObjectURL(file), im = new Image(); im.src = url;
+  try { await im.decode(); } catch { throw new Error(`${file.name} would not open as a picture.`); } finally { URL.revokeObjectURL(url); }
+  const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = h("canvas", { width: Math.round(im.naturalWidth * k), height: Math.round(im.naturalHeight * k) });
+  c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); return new Promise((r) => c.toBlob(r, "image/jpeg", .86));
+}
+pics.onchange = async () => {
+  const F = [...pics.files]; pics.value = ""; pics.disabled = true; let n = 0; const bad = [];
+  for (const [i, f] of F.entries()) { picMsg.classList.remove("bad"); picMsg.textContent = F.length > 1 ? `Uploading ${i + 1} of ${F.length}` : "Uploading"; try { await put("photo", await shrink(f), "image/jpeg"); n++; } catch (e) { bad.push(e.message); } }
+  picMsg.textContent = bad.join(" "); picMsg.classList.toggle("bad", !!bad.length); pics.disabled = false; await show(); if (n) toast(n === 1 ? "Picture added." : `${n} pictures added.`);
+};
+function sureButton(label, act) {
+  let sure = 0; const x = h("button", { "aria-label": label, onclick: async () => {
+    if (!sure) { sure = 1; x.textContent = "Sure?"; x.classList.add("bad"); setTimeout(() => { sure = 0; x.textContent = "Remove"; x.classList.remove("bad"); }, 4000); return; }
+    x.disabled = true; try { await act(); await show(); toast("Removed."); } catch (e) { toast(e.message); x.disabled = false; }
+  } }, "Remove"); return x;
+}
+const showPics = (P) => wall.replaceChildren(...P.map((n, i) => h("div", {}, h("img", { src: "/add/photo?name=" + encodeURIComponent(n), alt: `Picture ${i + 1}`, loading: "lazy" }), sureButton(`Remove picture ${i + 1}`, () => call("photo?name=" + encodeURIComponent(n), { method: "DELETE" })))));
 async function show() {
   try {
-    const B = await call("list");
-    shelf.replaceChildren(...(B.length ? B.map((b) => { let sure = 0; const x = h("button", { "aria-label": `Remove ${b.title}`, onclick: async () => {
-      if (!sure) { sure = 1; x.textContent = "Sure?"; x.classList.add("bad"); setTimeout(() => { sure = 0; x.textContent = "Remove"; x.classList.remove("bad"); }, 4000); return; }
-      x.disabled = true; try { await call("book?id=" + b.id, { method: "DELETE" }); await show(); toast("Removed."); } catch (e) { toast(e.message); x.disabled = false; }
-    } }, "Remove"); return h("div", { class: "has" }, h("div", { class: "thumb", style: b.cover ? `background-image:url(${b.cover})` : null }), h("div", {}, h("strong", {}, b.title), h("small", {}, `${b.author || "No author"}, ${size(b.size)}`)), x); }) : [h("p", { class: "quiet" }, "Nothing yet.")]));
+    const { books: B, photos } = await call("list"); showPics(photos);
+    shelf.replaceChildren(...(B.length ? B.map((b) => { const x = sureButton(`Remove ${b.title}`, () => call("book?id=" + b.id, { method: "DELETE" })); return h("div", { class: "has" }, h("div", { class: "thumb", style: b.cover ? `background-image:url(${b.cover})` : null }), h("div", {}, h("strong", {}, b.title), h("small", {}, `${b.author || "No author"}, ${size(b.size)}`)), x); }) : [h("p", { class: "quiet" }, "Nothing yet.")]));
   } catch (e) { shelf.replaceChildren(h("p", {}, e.message)); }
 }
 show();

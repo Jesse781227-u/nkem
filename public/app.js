@@ -17,13 +17,12 @@ const swReady = "serviceWorker" in navigator ? navigator.serviceWorker.register(
 const THINGS = ["perfume", "handbag", "heel", "heart", "book"];
 const thingFor = (key) => THINGS[[...key].reduce((n, c) => n + c.charCodeAt(0), 0) % 5];
 const pic = (n, cls) => h("img", { src: `/icons/${n}.webp`, alt: "", class: cls, draggable: false });
-let box = null, tick = () => {};
+let box = null;
 // 3D needs the big file, so the page never waits for it; without WebGL she gets pictures.
 function toybox(host, opt) {
   box?.destroy(); box = null; let gone = false; const mine = { destroy() { gone = true; } }; box = mine;
-  import("/toys.js").then((m) => { tick = m.sound; if (gone || !host.isConnected) return; const v = getComputedStyle(document.documentElement), q = (n) => v.getPropertyValue(n).trim(); box = m.toys(host, { units: 8.6, palette: { a: q("--a"), b: q("--b"), l: q("--l"), h: q("--spot") }, ...opt }); }).catch(() => host.append(h("div", { class: "pics" }, THINGS.map((t) => pic(t)))));
+  import("/toys.js").then((m) => { if (gone || !host.isConnected) return; const v = getComputedStyle(document.documentElement), q = (n) => v.getPropertyValue(n).trim(); box = m.toys(host, { units: 8.6, palette: { a: q("--a"), b: q("--b"), l: q("--l"), h: q("--spot") }, ...opt }); }).catch(() => host.append(h("div", { class: "pics" }, THINGS.map((t) => pic(t)))));
 }
-document.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) tick("click", .8); }, { passive: true });
 const niceDay = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
 const shortDay = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
@@ -68,8 +67,18 @@ function listenBar(p, lines, light) {
 }
 
 // ---------- today
-// A different print of her each day.
-const withPhoto = (day) => { const P = T.photos || [], n = Math.floor(Date.parse(day) / 864e5); return { items: ["heart", "handbag", "perfume", "heel", "book", ...(P.length ? ["photo:" + P[n % P.length]] : [])] }; };
+// A different photo of her each day, softly blurred behind the lines. Bright photos are darkened so the words stay readable.
+function backdrop(el, day) {
+  const P = T.photos || []; if (!P.length) return;
+  const img = h("img", { class: "back-photo", alt: "" }); el.classList.add("photo"); el.prepend(img);
+  img.onload = () => {
+    let f = .6; try { const c = h("canvas", { width: 16, height: 16 }), x = c.getContext("2d"); x.drawImage(img, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data, v = []; for (let i = 0; i < d.length; i += 4) v.push(.3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2]); v.sort((a, b) => b - a); f = Math.min(.9, 100 / (v.slice(0, 64).reduce((a, b) => a + b) / 64 + 1)); } catch {}
+    img.style.setProperty("--dim", f.toFixed(2)); img.classList.add("in");
+  };
+  img.onerror = () => { img.remove(); el.classList.remove("photo"); };
+  img.src = P[Math.floor(Date.parse(day) / 864e5) % P.length];
+}
+const PILE = { items: ["heart", "handbag", "perfume", "heel", "book"] };
 const tint = (c) => { $('meta[name="theme-color"]').content = c; };
 // The morning screen: her four lines, the voice, and her things underneath.
 function poemScreen(p, left, right) {
@@ -78,7 +87,7 @@ function poemScreen(p, left, right) {
   const long = Math.max(...lines.map((l) => l.length)), wide = Math.min(innerWidth, 560) - 48; four.style.fontSize = Math.max(17, Math.min(30, wide / (long * .455))).toFixed(1) + "px";
   const voice = listenBar(p, lines, (i) => { four.classList.toggle("on", i >= 0); rows.forEach((r, k) => r.classList.toggle("cur", k === i)); });
   const heart = h("button", { class: "heart", "aria-label": "Keep this one", "aria-pressed": String(p.saved) }, pic("heart"));
-  heart.onclick = async () => { p.saved = !p.saved; heart.setAttribute("aria-pressed", String(p.saved)); if (p.saved) tick("pop"); try { await api("save", { json: { id: p.id, on: p.saved } }); } catch (e) { p.saved = !p.saved; heart.setAttribute("aria-pressed", String(p.saved)); toast(e.message); } };
+  heart.onclick = async () => { p.saved = !p.saved; heart.setAttribute("aria-pressed", String(p.saved)); try { await api("save", { json: { id: p.id, on: p.saved } }); } catch (e) { p.saved = !p.saved; heart.setAttribute("aria-pressed", String(p.saved)); toast(e.message); } };
   const pit = h("div", { class: "pit" });
   return { pit, el: h("section", { class: "morning" }, pit, h("div", { class: "hi" }, left, right), h("div", { class: "say" }, four, h("p", { class: "by" }, p.author), h("div", { class: "listen" }, h("span"), voice, heart))) };
 }
@@ -86,7 +95,7 @@ const poemRow = (p, back) => h("button", { class: "kept", onclick: () => onePoem
 function onePoem(p, back) {
   stop?.(); box?.destroy(); box = null;
   const s = poemScreen(p, h("button", { class: "back", onclick: () => go(back) }, icon("back"), "Back"), h("span", {}, p.day ? shortDay(p.day) : ""));
-  $("main,.home").replaceWith(h("div", { class: "home" }, s.el)); scrollTo(0, 0); toybox(s.pit, withPhoto(p.day || T.day));
+  $("main,.home").replaceWith(h("div", { class: "home" }, s.el)); scrollTo(0, 0); backdrop(s.el, p.day || T.day); toybox(s.pit, PILE);
 }
 // Notifications: null when they can't be offered or are already on, otherwise a click handler.
 async function pushOffer() {
@@ -133,8 +142,8 @@ async function todayView(main) {
   if (!T.poem) return main.append(h("h1", { class: "title" }, "Today's poem is on its way."));
   const hr = new Date().getHours(), { pit, el } = poemScreen(T.poem, h("span", {}, `Good ${hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening"}, ${T.name}`), h("span", {}, shortDay(T.day)));
   const home = h("div", { class: "home" }, el);
-  main.replaceWith(home);
-  const start = () => { if (tab === "today" && pit.isConnected) toybox(pit, withPhoto(T.day)); };
+  main.replaceWith(home); backdrop(el, T.day);
+  const start = () => { if (tab === "today" && pit.isConnected) toybox(pit, PILE); };
   const greet = () => { if (T.birthday && store.get("bday") !== T.day) birthday(start); else { start(); notifyGuide(); } };
   // On her iPhone, install first, so the birthday surprise opens inside the app.
   if (greeted) start(); else { greeted = true; if (preview || (ios && !standalone && !store.get("noinstall"))) installGuide(greet); else greet(); }
@@ -167,7 +176,7 @@ function solid(b, open, rest = 0) {
   const spin = () => { cancelAnimationFrame(raf); let p = performance.now(); const f = (t) => { const k = Math.min(3, (t - p) / 16.7); p = t; const home = Math.round((r - rest) / 360) * 360 + rest; r += v * k; v *= Math.pow(.965, k); if (Math.abs(v) < 3) { v += (home - r) * .02 * k; v *= Math.pow(.86, k); } set(); if (Math.abs(v) > .04 || Math.abs(home - r) > .3) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); };
   s.addEventListener("pointerdown", (e) => { x = e.clientX; moved = 0; v = 0; lt = e.timeStamp; cancelAnimationFrame(raf); s.setPointerCapture(e.pointerId); });
   s.addEventListener("pointermove", (e) => { if (x == null) return; const d = e.clientX - x, dt = Math.max(4, e.timeStamp - lt); x = e.clientX; lt = e.timeStamp; moved += Math.abs(d); r += d * 1.1; v = v * .5 + d * 1.1 / dt * 16.7 * .5; set(); });
-  const up = (e) => { if (x == null) return; x = null; if (e.type === "pointerup" && moved < 7) { tick("pop"); return open(); } if (Math.abs(v) > 6) tick("click"); spin(); };
+  const up = (e) => { if (x == null) return; x = null; if (e.type === "pointerup" && moved < 7) return open(); spin(); };
   s.addEventListener("pointerup", up); s.addEventListener("pointercancel", up); r = rest; set();
   return s;
 }

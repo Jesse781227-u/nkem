@@ -30,9 +30,11 @@ nav.tabs [aria-current]{color:var(--ink)}nav.tabs [aria-current] img{opacity:1;t
 /* the poem, one line at a time, above her things */
 .morning{position:relative;height:calc(100dvh - var(--nav) - var(--bot));min-height:520px;overflow:hidden}
 .morning .pit{position:absolute;inset:0}
-.morning>:not(.pit){position:absolute;z-index:1}
+.morning>:not(.pit,.back-photo){position:absolute;z-index:1}
 .pics{position:absolute;inset:auto 14px 0;display:flex;justify-content:space-between}.pics img{width:19%}
 .hi{left:26px;right:26px;top:calc(26px + var(--top));min-height:44px;display:flex;justify-content:space-between;align-items:center;color:var(--soft);pointer-events:none}.hi>*{pointer-events:auto}
+.back-photo{position:absolute;inset:-24px;width:calc(100% + 48px);height:calc(100% + 48px);object-fit:cover;filter:blur(4px) brightness(var(--dim,.6));opacity:0;transition:opacity .5s}.back-photo.in{opacity:1}
+.morning.photo{background:#2a2a2a;color:#fff}.photo .hi,.photo .by,.photo .back{color:#fff}.photo .play{background:#fff;color:var(--ink)}.photo .heart[aria-pressed=false] img{filter:grayscale(1) brightness(1.7) opacity(.75)}
 .say{left:20px;right:20px;top:calc(112px + var(--top));display:grid;justify-items:center;text-align:center;pointer-events:none}
 .four{line-height:1.5}
 .four span{display:block;text-wrap:balance;transition:opacity .3s}.four.on span{opacity:.28}.four.on span.cur{opacity:1}

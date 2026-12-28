@@ -9,3 +9,4 @@
 .links{display:flex;gap:20px}.links button,.has button{min-height:44px;min-width:44px;text-decoration:underline;text-underline-offset:4px}
 .job .bar{height:4px;margin:4px 0 10px}.job .bar i{transition:width .2s}.job .msg:empty{display:none}.job .msg{margin-bottom:6px}
 .bad{color:#b3191d}.has strong{display:block;font-weight:400;line-height:1.25}.go{position:sticky;bottom:calc(16px + var(--bot));margin-top:24px}
+.wall{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 10px;margin-top:20px}.wall img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;background:#dcdcd8}.wall button{min-height:44px;width:100%;text-align:center;text-decoration:underline;text-underline-offset:4px}#add>.msg{margin-top:12px}

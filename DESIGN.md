@@ -4,7 +4,7 @@ Her world as objects she can pick up and throw: perfume, handbag, heel, book, he
 
 - Colour: paper #f1f1ef, ink #1b1b1b, soft ink #656561, rule #d8d8d4. One accent, #e5383b, used only on hearts. Light only, on purpose.
 - Type: Jost, weight 400, 500 for small emphasis. Poems keep their own line breaks.
-- Three moments: her things falling in under the message, the poem moving with the voice, a book that spins when dragged. Everything else is quick feedback.
+- Behind the morning lines: one of her photos, a different one each day, lightly blurred and darkened only as much as the words need. No tap sounds.
 - Motion: taps 120 to 250 ms, screens 300 to 400 ms, transform and opacity only. The 3D stops drawing when it is at rest or off screen. Reduced motion turns transitions off.
 - Tokens are at the top of public/style.css.
 

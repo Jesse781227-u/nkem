@@ -4,16 +4,6 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import * as C from "cannon-es";
 import { makers } from "./objects.js";
 
-// ---- soft clicks and pops, made on the fly
-let ac, lastHit = 0;
-const audio = () => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume(); } catch {} return ac?.state === "running" ? ac : null; };
-export function sound(kind, vol = 1) {
-  const a = audio(); if (!a || document.hidden) return; const t = a.currentTime, g = a.createGain(); g.connect(a.destination);
-  const o = a.createOscillator(), [f0, f1, len, v] = { click: [900, 420, .05, .11], pop: [280, 760, .09, .16], knock: [210 + Math.random() * 90, 90, .09, .2] }[kind];
-  o.type = kind === "click" ? "triangle" : "sine"; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * vol, t + .004); g.gain.exponentialRampToValueAtTime(.0008, t + len + .05); o.connect(g); o.start(t); o.stop(t + len + .08);
-}
-
 const box = (x, y, z) => new C.Box(new C.Vec3(x / 2, y / 2, z / 2));
 const SHAPES = {
   perfume: [[box(2.3, 2.5, 1.15), 0, 0, 0], [box(1.2, 1.3, 1.2), 0, 1.9, 0]],
@@ -51,7 +41,6 @@ export function toys(host, { items = ["heart", "handbag", "perfume", "book", "he
     b.allowSleep = true; b.sleepSpeedLimit = .25; b.sleepTimeLimit = .6;
     b.position.set((i % 2 ? 1 : -1) * ww * .2 + (Math.random() - .5), wh + 2 + i * 2.7, (Math.random() - .5) * .8); b.quaternion.setFromEuler(Math.random() * .8, Math.random() * 1.2 - .6, Math.random() * 1.6 - .8); b.angularVelocity.set(Math.random() * 3, Math.random() * 3, Math.random() * 4 - 2);
     if (photo) { b.position.set((Math.random() - .5) * ww * .3, wh + 2 + i * 2.7, 1.5); b.quaternion.setFromEuler(0, 0, Math.random() * .5 - .25); b.angularVelocity.set(0, 0, 0); b.linearFactor.set(1, 1, 0); b.angularFactor.set(0, 0, 1); b.angularDamping = .3; }
-    b.addEventListener("collide", (e) => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()), n = performance.now(); if (v > 2.2 && n - lastHit > 55) { lastHit = n; sound("knock", Math.min(1, v / 14)); } });
     world.addBody(b); m.traverse((o) => { o.userData.thing = things.length; }); things.push({ m, b, photo });
   }
   // ---- grabbing
@@ -61,16 +50,16 @@ export function toys(host, { items = ["heart", "handbag", "perfume", "book", "he
   function grab(x, y) {
     aim(x, y); const f = ray.intersectObjects(things.map((t) => t.m), true)[0]; if (!f) return false;
     held = things[f.object.userData.thing]; const b = held.b; b.wakeUp(); hz = held.photo ? b.position.z : .5; b.angularDamping = .5; ray.ray.intersectPlane(plane, hit); hand.position.set(hit.x, hit.y, hz);
-    const local = b.pointToLocalFrame(new C.Vec3(f.point.x, f.point.y, hz === .5 ? f.point.z : hz)); joint = new C.PointToPointConstraint(b, local, hand, new C.Vec3(), 190); world.addConstraint(joint); trail = [[performance.now(), hit.x, hit.y]]; sound("pop", .8); return true;
+    const local = b.pointToLocalFrame(new C.Vec3(f.point.x, f.point.y, hz === .5 ? f.point.z : hz)); joint = new C.PointToPointConstraint(b, local, hand, new C.Vec3(), 190); world.addConstraint(joint); trail = [[performance.now(), hit.x, hit.y]]; return true;
   }
   function move(x, y) { if (!held) return; aim(x, y); if (!ray.ray.intersectPlane(plane, hit)) return; hand.position.set(Math.max(-ww / 2 + .4, Math.min(ww / 2 - .4, hit.x)), Math.max(.3, Math.min(wh - .3, hit.y)), hz); trail.push([performance.now(), hit.x, hit.y]); if (trail.length > 8) trail.shift(); }
   function drop() {
     if (!held) return; world.removeConstraint(joint); const b = held.b; b.angularDamping = .22; const n = performance.now(), a = trail.find((p) => n - p[0] < 110) || trail.at(-1), z = trail.at(-1), dt = Math.max(16, z[0] - a[0]) / 1000;
     const lim = (q) => Math.max(-26, Math.min(26, q)), vx = lim((z[1] - a[1]) / dt), vy = lim((z[2] - a[2]) / dt), still = n - z[0] > 120;
-    if (!still) { b.velocity.set(vx, vy, 0); if (held.photo) b.angularVelocity.set(0, 0, -vx * .12); else b.angularVelocity.set(b.angularVelocity.x - vy * .45, b.angularVelocity.y + vx * .75, b.angularVelocity.z - vx * .2); if (Math.hypot(vx, vy) > 5) sound("click"); }
+    if (!still) { b.velocity.set(vx, vy, 0); if (held.photo) b.angularVelocity.set(0, 0, -vx * .12); else b.angularVelocity.set(b.angularVelocity.x - vy * .45, b.angularVelocity.y + vx * .75, b.angularVelocity.z - vx * .2); }
     held = joint = null;
   }
-  const ts = (e) => { audio(); const t = e.changedTouches[0]; if (!held && grab(t.clientX, t.clientY)) e.preventDefault(); }, tm = (e) => { if (held) { e.preventDefault(); move(e.changedTouches[0].clientX, e.changedTouches[0].clientY); } }, md = (e) => { audio(); if (grab(e.clientX, e.clientY)) e.preventDefault(); }, mm = (e) => move(e.clientX, e.clientY);
+  const ts = (e) => { const t = e.changedTouches[0]; if (!held && grab(t.clientX, t.clientY)) e.preventDefault(); }, tm = (e) => { if (held) { e.preventDefault(); move(e.changedTouches[0].clientX, e.changedTouches[0].clientY); } }, md = (e) => { if (grab(e.clientX, e.clientY)) e.preventDefault(); }, mm = (e) => move(e.clientX, e.clientY);
   cv.addEventListener("touchstart", ts, { passive: false }); cv.addEventListener("touchmove", tm, { passive: false }); cv.addEventListener("touchend", drop); cv.addEventListener("touchcancel", drop); cv.addEventListener("mousedown", md); addEventListener("mousemove", mm); addEventListener("mouseup", drop);
 
   let raf = 0, last = 0, seen = true, dead = false;
