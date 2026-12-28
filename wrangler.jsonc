@@ -4,13 +4,12 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/api/*", "/m/*", "/books/*", "/photos/*", "/setup/*", "/add", "/add.html", "/add/*"] },
-  "ai": { "binding": "AI" },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/api/*", "/m/*", "/books/*", "/photos/*", "/v/*", "/add", "/add.html", "/add/*"] },
   // Her books, photos and message. This bucket has no public address.
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "nkem-files" }],
   "durable_objects": { "bindings": [{ "name": "VAULT", "class_name": "Vault" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Vault"] }],
-  // Every ten minutes: records the next voices and sends the morning notification once, Lagos time.
+  // Every ten minutes: sends the morning notification once, Lagos time.
   "triggers": { "crons": ["*/10 * * * *"] },
   // Errors only. Request addresses are left out of the logs because a link can hold the key.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } }

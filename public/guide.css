@@ -135,19 +135,19 @@
 
 .guide{position:fixed;inset:0;z-index:30;background:var(--bg);color:var(--ink);display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;padding:calc(22px + var(--top)) 0 calc(16px + var(--bot))}
 .guide>*{width:100%;max-width:520px;margin:0 auto}
-.guide h1{font-size:30px;padding:14px 26px 18px}
+.guide h1{font-size:33px;padding:12px 24px 18px}
 .stage{position:relative;overflow:hidden;cursor:pointer}
 .device{position:absolute;left:50%;top:0;margin-left:-214px;transform-origin:50% 0;transition:transform .8s cubic-bezier(.3,.8,.3,1)}
 .guide .say{padding:16px 26px 0;min-height:112px}
-.guide .say b{display:block;font-weight:400;font-size:24px;line-height:1.2}.guide .say span{display:block;margin-top:5px;color:var(--soft);font-size:16px;line-height:1.35}
+.guide .say b{display:block;font:400 27px/1.12 var(--serif);letter-spacing:-.03em}.guide .say span{display:block;margin-top:5px;color:var(--soft);font-size:16px;line-height:1.35}
 .dots{display:flex;justify-content:center;gap:0;padding:4px 0}.dots button{width:26px;height:32px;display:grid;place-items:center}
-.dots i{width:7px;height:7px;border-radius:5px;background:#c4c4bf;transition:.3s}.dots [aria-current] i{background:var(--ink);width:20px}
+.dots i{width:7px;height:7px;border-radius:5px;background:#4a4a4c;transition:.3s}.dots [aria-current] i{background:var(--ink);width:20px}
 .guide .go{display:grid;gap:4px;padding:4px 26px 0}.guide .go .no{min-height:46px;color:var(--soft);text-align:center}
 /* the little phone's own screens, drawn at 390 x 830 */
 .ph{position:absolute;inset:0;overflow:hidden;border-radius:49px;font:400 17px/1.3 -apple-system,system-ui,sans-serif;color:#1c1c1e;background:var(--bg)}
 .ph>div{position:absolute;inset:0;opacity:0;transition:opacity .3s,transform .5s cubic-bezier(.2,.8,.2,1)}
 .ph .page{min-height:0;background:var(--bg) url(/icons/pile.webp) 50% 460px/390px auto no-repeat;opacity:1;color:var(--ink)}
-.ph .page p{position:absolute;left:26px;right:26px;top:190px;font:400 38px/1.18 "Jost",sans-serif;text-align:center;text-wrap:balance}.ph .page small{position:absolute;left:26px;top:76px;font:400 17px/1.4 "Jost",sans-serif;color:var(--soft)}
+.ph .page p{position:absolute;left:26px;right:26px;top:170px;letter-spacing:-.03em;font:400 42px/1.1 var(--serif);text-align:left;text-wrap:balance}.ph .page small{position:absolute;left:26px;top:76px;font:400 17px/1.4 "Hanken",sans-serif;color:var(--soft)}
 .ph .chrome{top:auto;height:96px;padding:8px 18px;display:flex;gap:10px;align-items:start}
 .ph .chrome>*{height:50px;border-radius:26px;background:#f4f1ebf2;display:grid;place-items:center;box-shadow:0 3px 14px #0004}.ph .chrome .bk,.ph .dotsbtn{width:50px;flex:none}.ph .addr{flex:1;font-size:16px}
 .ph .old{top:auto;height:138px;background:#f4f1ebfa;padding:8px 14px}.ph .old .addr{background:#fff;height:46px;border-radius:12px;display:grid;place-items:center}.ph .old .tools{display:flex;justify-content:space-between;padding:10px 14px;color:#0a6cff}
@@ -160,11 +160,11 @@
 .ph .add{top:120px;background:#f2f0ec;border-radius:34px 34px 0 0;transform:translateY(100%);opacity:1;visibility:hidden;padding:18px;transition:transform .5s cubic-bezier(.2,.8,.2,1),visibility .5s}
 .ph .bar2{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:22px}.ph .bar2 span:last-child{background:#0a6cff;color:#fff;border-radius:22px;padding:9px 20px}.ph .bar2 span:first-child{font-weight:400}
 .ph .tog{display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:22px;padding:14px 18px;margin-top:16px}.ph .tog i{width:58px;height:30px;border-radius:16px;background:#34c759;position:relative}.ph .tog i::after{content:"";position:absolute;right:2px;top:2px;width:34px;height:26px;border-radius:14px;background:#fff}
-.ph .desk{background:linear-gradient(#c9c9c5,#8f8f8b);padding:96px 26px;display:grid;grid-template-columns:repeat(4,1fr);gap:26px 22px;align-content:start}
+.ph .desk{background:linear-gradient(#3b3b3e,#1c1c1e);padding:96px 26px;display:grid;grid-template-columns:repeat(4,1fr);gap:26px 22px;align-content:start}
 .ph .desk span{display:grid;justify-items:center;gap:6px;color:#fff;font-size:13px;text-shadow:0 1px 3px #0008}.ph .desk span::before{content:"";width:64px;height:64px;border-radius:16px;background:#ffffff4d}.ph .desk .me::before{background:url(/icon-192.png) center/cover;box-shadow:0 6px 18px #0006}
-.ph .app{background:var(--bg) url(/icons/pile.webp) 50% 500px/390px auto no-repeat;color:var(--ink);padding:200px 26px 0;font-family:"Jost",sans-serif}.ph .app p{font-size:38px;line-height:1.18;margin-bottom:30px;text-align:center;text-wrap:balance}.ph .app div{background:var(--ink);color:#fff;height:60px;display:grid;place-items:center;font-size:19px}
+.ph .app{background:var(--bg) url(/icons/pile.webp) 50% 500px/390px auto no-repeat;color:var(--ink);padding:200px 26px 0;font-family:var(--serif);letter-spacing:-.03em}.ph .app p{font-size:38px;line-height:1.18;margin-bottom:30px;text-align:center;text-wrap:balance}.ph .app div{background:var(--ink);color:#121212;border-radius:40px;font-family:"Hanken",sans-serif;height:60px;display:grid;place-items:center;font-size:19px}
 .ph .alert{inset:270px 45px auto;background:#f6f4f0fa;border-radius:32px;padding:24px 20px 18px;transform:scale(1.12);box-shadow:0 0 0 900px #0006,0 20px 50px #0008}.ph .alert b{display:block;font-size:18px;line-height:1.25;margin-bottom:8px}.ph .alert p{font-size:15px;color:#3a3a3c}.ph .alert div{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}.ph .alert div span{height:48px;border-radius:26px;background:#e2dfd9;display:grid;place-items:center;font-weight:600}
-.ph .lock{background:linear-gradient(#b5b5b1,#7d7d79);color:#fff;text-align:center;padding-top:86px}.ph .lock time{font-size:92px;font-weight:500;line-height:1;display:block}
+.ph .lock{background:linear-gradient(#3b3b3e,#1c1c1e);color:#fff;text-align:center;padding-top:86px}.ph .lock time{font-size:92px;font-weight:500;line-height:1;display:block}
 .ph .note2{margin:300px 14px 0;background:#f6f4f0ee;color:#1c1c1e;border-radius:26px;padding:14px;display:flex;gap:12px;align-items:center;text-align:left;font-size:16px;animation:drop .7s .3s cubic-bezier(.2,.9,.3,1.1) both}.ph .note2 .ic{width:44px;height:44px;border-radius:11px}@keyframes drop{from{opacity:0;transform:translateY(-40px) scale(.94)}}
 .ph .on{opacity:1!important;transform:none!important;visibility:visible!important}
 .ph .hot{background:#e3e3e0!important}

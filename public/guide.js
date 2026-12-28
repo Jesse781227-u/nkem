@@ -1,5 +1,5 @@
 // The animated "how to install" and "turn on notifications" screens.
-import { $, h, icon, toast } from "/common.js";
+import { $, h, icon, toast } from "./common.js";
 const ua = navigator.userAgent;
 // Safari reports its real version as Version/NN; the OS number in the user agent is frozen.
 const safari = +(/Version\/(\d+)/.exec(ua)?.[1] || 0);

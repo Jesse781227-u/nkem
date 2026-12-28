@@ -1,4 +1,4 @@
-import { $, h, toast, pdfjs } from "/common.js";
+import { $, h, toast, pdfjs } from "./common.js";
 const jobs = [], root = $("#add"), size = (n) => n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
 const input = h("input", { type: "file", accept: "application/pdf,.pdf", multiple: true, "aria-label": "Choose PDFs" });
 const pics = h("input", { type: "file", accept: "image/*", multiple: true, "aria-label": "Choose pictures" }), picMsg = h("p", { class: "msg", role: "status" }), wall = h("div", { class: "wall" });

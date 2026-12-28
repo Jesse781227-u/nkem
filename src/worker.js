@@ -1,12 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import { SEED } from "./poems.js";
 import { newVapid, send } from "./push.js";
-import { NAME, FROM, BIRTHDAY, HOUR, VOICE } from "./config.js";
+import { NAME, FROM, BIRTHDAY, HOUR, V } from "./config.js";
 import { env as ENV } from "cloudflare:workers";
 
 // The key is a Cloudflare secret called KEY. Without it, or if it is too short, nobody gets in.
 const KEY = /^[A-Za-z0-9_-]{22,}$/.test(ENV.KEY || "") ? ENV.KEY : "";
-const CHUNK = 1024 * 1024;
 const lagos = () => new Date(Date.now() + 3600e3); // Lagos is UTC+1 all year
 const today = () => lagos().toISOString().slice(0, 10);
 const json = (d, status = 200, headers = {}) => new Response(JSON.stringify(d), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
@@ -25,7 +24,8 @@ const SAFE = {
   "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   "content-security-policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
 };
-const BLANK = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Private</title><body style="margin:0;min-height:100vh;background:#f1f1ef">';
+const TYPES = { css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8" };
+const BLANK = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Private</title><body style="margin:0;min-height:100vh;background:#121212">';
 const blank = () => new Response(BLANK, { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 
 // A gentle brake: one address gets 400 checked requests a minute.
@@ -41,9 +41,15 @@ async function handle(req, env) {
   if (tooMany(req)) return new Response("Too many requests", { status: 429 });
   if (p.startsWith("/m/")) {
     if (!same(p.slice(3).replace(/\.webmanifest$/, ""))) return blank();
-    return new Response(JSON.stringify({ id: "/", name: NAME, short_name: NAME, start_url: "/?k=" + KEY, scope: "/", display: "standalone", background_color: "#f1f1ef", theme_color: "#f1f1ef", icons: [192, 512].map((s) => ({ src: `/icon-${s}.png`, sizes: `${s}x${s}`, type: "image/png", purpose: "any maskable" })) }), { headers: { "content-type": "application/manifest+json", "cache-control": "no-store" } });
+    return new Response(JSON.stringify({ id: "/", name: NAME, short_name: NAME, start_url: "/?k=" + KEY, scope: "/", display: "standalone", background_color: "#121212", theme_color: "#121212", icons: [192, 512].map((s) => ({ src: `/icon-${s}.png`, sizes: `${s}x${s}`, type: "image/png", purpose: "any maskable" })) }), { headers: { "content-type": "application/manifest+json", "cache-control": "no-store" } });
   }
-  if (p.startsWith("/setup/")) return blank();
+  // Styles and scripts live under the version number, so a phone never mixes an old file with a new one.
+  const v = /^\/v\/(\w+)\/([a-z]+\.(css|js))$/.exec(p);
+  if (p.startsWith("/v/")) {
+    if (!v || v[1] !== V) return new Response("Not this version", { status: 404, headers: { "cache-control": "no-store" } });
+    const r = await env.ASSETS.fetch(new Request(new URL("/" + v[2], u))); if (!r.ok) return blank();
+    return new Response(r.body, { headers: { "content-type": TYPES[v[3]], "cache-control": "public, max-age=31536000, immutable" } });
+  }
   if (p === "/add" || p === "/add.html" || p.startsWith("/add/")) {
     if (!KEY || p === "/add.html") return blank();
     const key = await adding();
@@ -54,7 +60,7 @@ async function handle(req, env) {
     if (!equal(/(?:^|;\s*)add=([^;]*)/.exec(req.headers.get("cookie") || "")?.[1], key)) return blank();
     if (p !== "/add") return home().fetch(req);
     const page = await env.ASSETS.fetch(new Request(new URL("/add", u)));
-    return new Response(page.body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    return new Response((await page.text()).replaceAll("%V%", V), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   }
   if (p === "/" && u.searchParams.has("k")) {
     // Swap the key in the link for a cookie, then drop it from the address bar.
@@ -65,7 +71,7 @@ async function handle(req, env) {
   if (!same(cookieKey(req))) return p.startsWith("/api/") ? json({ error: "Open the link you were sent." }, 401) : blank();
   if (p !== "/") return home().fetch(req);
   const page = await env.ASSETS.fetch(new Request(new URL("/", u)));
-  const html = (await page.text()).replaceAll("%NAME%", NAME).replace("<!--manifest-->", `<link rel="manifest" href="/m/${KEY}.webmanifest">`);
+  const html = (await page.text()).replaceAll("%NAME%", NAME).replaceAll("%V%", V).replace("<!--manifest-->", `<link rel="manifest" href="/m/${KEY}.webmanifest">`);
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 export default {
@@ -84,17 +90,15 @@ export class Vault extends DurableObject {
       CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
       CREATE TABLE IF NOT EXISTS poems(id TEXT PRIMARY KEY, title TEXT, author TEXT, body TEXT, status TEXT, pos REAL, used TEXT, saved INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS days(day TEXT PRIMARY KEY, poem TEXT);
-      CREATE TABLE IF NOT EXISTS audio(id TEXT PRIMARY KEY, kind TEXT, type TEXT, dur REAL);
       CREATE TABLE IF NOT EXISTS place(id TEXT PRIMARY KEY, page INTEGER, pages INTEGER);
-      CREATE TABLE IF NOT EXISTS files(id TEXT, i INTEGER, data BLOB, PRIMARY KEY(id, i));
+      DROP TABLE IF EXISTS audio; DROP TABLE IF EXISTS files;
       CREATE TABLE IF NOT EXISTS subs(endpoint TEXT PRIMARY KEY, sub TEXT);
     `);
     // Bring the collection in line with poems.js on every deploy, keeping hearts and history.
-    const stamp = JSON.stringify([SEED, VOICE, 2]);
-    if (this.get("voice") !== VOICE + " 2") { for (const { id } of this.all("SELECT id FROM audio")) this.dropAudio(id); this.set("voice", VOICE + " 2"); }
+    const stamp = JSON.stringify(SEED);
     if (this.get("seed") !== stamp) {
-      const keep = SEED.map((p, i) => { const id = "p-" + p.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"); const was = this.one("SELECT body FROM poems WHERE id=?", id); if (was && was.body !== p.body) this.dropAudio(id); s.exec("INSERT INTO poems(id,title,author,body,status,pos) VALUES(?,?,?,?,'queued',?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, author=excluded.author, body=excluded.body, pos=excluded.pos", id, p.title, p.author, p.body, i); return id; });
-      for (const { id } of this.all("SELECT id FROM poems")) if (!keep.includes(id)) { this.dropAudio(id); s.exec("DELETE FROM poems WHERE id=?", id); s.exec("DELETE FROM days WHERE poem=?", id); }
+      const keep = SEED.map((p, i) => { const id = "p-" + p.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"); s.exec("INSERT INTO poems(id,title,author,body,status,pos) VALUES(?,?,?,?,'queued',?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, author=excluded.author, body=excluded.body, pos=excluded.pos", id, p.title, p.author, p.body, i); return id; });
+      for (const { id } of this.all("SELECT id FROM poems")) if (!keep.includes(id)) { s.exec("DELETE FROM poems WHERE id=?", id); s.exec("DELETE FROM days WHERE poem=?", id); }
       this.set("seed", stamp);
     }
   }
@@ -103,7 +107,7 @@ export class Vault extends DurableObject {
   get(k) { return this.one("SELECT v FROM kv WHERE k=?", k)?.v; }
   set(k, v) { this.sql.exec("INSERT OR REPLACE INTO kv VALUES(?,?)", k, String(v)); }
 
-  // ---- poems and audio
+  // ---- poems
   poemFor(day) {
     let id = this.one("SELECT poem FROM days WHERE day=?", day)?.poem;
     let p = id && this.one("SELECT * FROM poems WHERE id=?", id);
@@ -121,36 +125,6 @@ export class Vault extends DurableObject {
     if (!p) return null;
     return { id: p.id, title: p.title, author: p.author, body: p.body, saved: !!p.saved, used: p.used };
   }
-  putFile(id, buf) {
-    this.sql.exec("DELETE FROM files WHERE id=?", id);
-    for (let i = 0; i * CHUNK < buf.byteLength; i++) this.sql.exec("INSERT INTO files VALUES(?,?,?)", id, i, buf.slice(i * CHUNK, (i + 1) * CHUNK));
-  }
-  putAudio(id, kind, type, dur, buf) {
-    this.putFile("a:" + id, buf);
-    this.sql.exec("INSERT OR REPLACE INTO audio VALUES(?,?,?,?)", id, kind, type, dur);
-  }
-  dropAudio(id) { this.sql.exec("DELETE FROM audio WHERE id=?", id); this.sql.exec("DELETE FROM files WHERE id=?", "a:" + id); }
-  has(id) { return !!this.one("SELECT id FROM audio WHERE id=?", id); }
-  // Only the scheduled job calls this, so no visit can ever cost anything.
-  // 3,000 characters a day stays inside Cloudflare's free allowance for this voice.
-  async speak(id) {
-    if (this.has(id) || !this.env.AI) return;
-    const text = this.text(id).slice(0, 1900), k = "spent:" + today(), spent = +(this.get(k) || 0);
-    if (spent + text.length > 3000) return;
-    this.sql.exec("DELETE FROM kv WHERE k LIKE 'spent:%'"); this.set(k, spent + text.length);
-    const r = await this.env.AI.run("@cf/deepgram/aura-2-en", { text, speaker: VOICE, encoding: "mp3" }, { returnRawResponse: true });
-    const res = r instanceof Response ? r : new Response(r);
-    if (!res.ok) throw new Error("voice " + res.status + " " + (await res.text()).slice(0, 200));
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 500) throw new Error("voice came back empty");
-    this.putAudio(id, "ai", "audio/mpeg", 0, buf); this.set("voiceError", "");
-  }
-  text(id) {
-    const p = this.one("SELECT title,body FROM poems WHERE id=?", id);
-    if (!p) throw new Fail(404, "That poem is gone.");
-    return p.body.replace(/\n\n+/g, "...\n");
-  }
-
   // ---- her files, in the private R2 bucket
   //   Title - Author.pdf      a book          Title - Author.jpg   its cover, if there is one
   //   photos/1.jpg, 2.jpg...  her photos      message.txt          the birthday message
@@ -167,21 +141,6 @@ export class Vault extends DurableObject {
     const photos = all.filter((o) => /^photos\/[^/]+\.(jpe?g|png|webp)$/i.test(o.key)).map((o) => o.key).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
     this.list = { books, photos, message: byKey.has("message.txt") }; this.listAt = Date.now(); return this.list;
   }
-  // First deploy only: moves what is in /setup into the bucket. Does nothing once that folder is gone.
-  async move() {
-    if (this.get("moved")) return;
-    if (this.moving) return this.moving;
-    return this.moving = (async () => {
-      const at = (n) => this.env.ASSETS.fetch("https://x/setup/" + encodeURIComponent(n)), r = await at("list.json");
-      if (!r.ok) return;
-      for (const [from, key] of await r.json()) {
-        if (await this.env.FILES.head(key)) continue;
-        const f = await at(from); if (!f.ok) throw new Error("setup file " + from + " " + f.status);
-        await this.env.FILES.put(key, await f.arrayBuffer());
-      }
-      this.set("moved", 1); this.list = null;
-    })().finally(() => { this.moving = null; });
-  }
   async send(key, type, req) {
     const range = req.headers.get("range"), o = await this.env.FILES.get(key, range ? { range: req.headers } : {});
     if (!o) throw new Fail(404, "Nothing here.");
@@ -193,7 +152,6 @@ export class Vault extends DurableObject {
   // ---- adding and removing books, from Jesse's page only
   async shelf(req, url, a) {
     const m = req.method, q = url.searchParams, clean = (v) => String(v || "").normalize("NFC").replace(/[\u0000-\u001f\u007f/\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
-    await this.move().catch((e) => console.error(e.message));
     const L = await this.files(true);
     if (a === "list" && m === "GET") return json({ books: L.books.map((k) => ({ id: k.id, title: k.title, author: k.author, size: k.size, cover: k.cover ? `/add/cover?id=${k.id}` : "" })), photos: L.photos.map((k) => k.slice(7)) });
     if (a === "photo") {
@@ -232,12 +190,7 @@ export class Vault extends DurableObject {
 
   // ---- the scheduled job, every ten minutes
   async tick() {
-    const safely = async (f) => { try { await f(); } catch (e) { console.error(e.message); return e.message; } };
-    await safely(() => this.move());
     const d = today(), p = this.poemFor(d); if (!p) return;
-    // Today first, then the next nine mornings.
-    const soon = [p, ...this.all("SELECT * FROM poems WHERE id<>? ORDER BY used IS NOT NULL, used, pos LIMIT 9", p.id)].filter((x) => !this.has(x.id)).slice(0, 7);
-    for (const x of soon) { const err = await safely(() => this.speak(x.id)); if (err) { this.set("voiceError", err); break; } }
     if (!this.get("origin") || this.get("lastPush") === d || lagos().getUTCHours() < HOUR) return;
     this.set("lastPush", d);
     const bd = d.slice(5) === BIRTHDAY;
@@ -289,21 +242,16 @@ export class Vault extends DurableObject {
     if (a === "me") return json({ name: NAME, from: FROM });
     if (a === "link") return json({ link: url.origin + "/?k=" + KEY });
     // What is ready behind the scenes. Holds no personal text.
-    if (a === "status") { const L = await this.files(true); return json({ moved: !!this.get("moved"), books: L.books.length, covers: L.books.filter((x) => x.cover).length, photos: L.photos.length, message: L.message, voices: this.one("SELECT count(*) n FROM audio").n, today: this.has(this.poemFor(today()).id), voiceError: this.get("voiceError") || "", phones: this.one("SELECT count(*) n FROM subs").n }); }
+    if (a === "status") { const L = await this.files(true); return json({ v: V, books: L.books.length, covers: L.books.filter((x) => x.cover).length, photos: L.photos.length, message: L.message, phones: this.one("SELECT count(*) n FROM subs").n }); }
 
     if (a === "today") {
-      await this.move().catch((e) => console.error(e.message));
       const d = today(), p = this.poemFor(d), { photos } = await this.files().catch(() => ({ photos: [] })), bd = d.slice(5) === BIRTHDAY;
       return json({ day: d, birthday: bd, name: NAME, from: FROM, hour: HOUR, photos: photos.map((k) => "/" + k), poem: this.view(p) });
     }
     if (a === "letter") { const o = await this.env.FILES.get("message.txt"); if (!o) throw new Fail(404, "The message is not here yet."); return json({ text: (await o.text()).trim() }); }
-    if (a === "audio" && m === "GET") {
-      if (!this.has(b)) throw new Fail(404, "The voice is not ready yet.");
-      return this.stream("a:" + b, "audio/mpeg");
-    }
     if (a === "save" && m === "POST") { const d = await body(); this.sql.exec("UPDATE poems SET saved=? WHERE id=?", d.on ? Date.now() : 0, str(d.id, 60)); return json({ ok: 1 }); }
     if (a === "saved") return json(this.all("SELECT * FROM poems WHERE saved>0 ORDER BY saved DESC").map((p) => this.view(p)));
-    if (a === "past") return json(this.all("SELECT p.*, d.day FROM days d JOIN poems p ON p.id=d.poem WHERE d.day<? ORDER BY d.day DESC LIMIT 30", today()).map((p) => ({ ...this.view(p), day: p.day })));
+    if (a === "past") return json(this.all("SELECT p.*, d.day FROM days d JOIN poems p ON p.id=d.poem WHERE d.day<=? ORDER BY d.day DESC", today()).map((p) => ({ ...this.view(p), day: p.day })));
     if (a === "books") { const at = Object.fromEntries(this.all("SELECT * FROM place").map((r) => [r.id, r])), L = await this.files(true); return json(L.books.map((k) => ({ id: k.id, title: k.title, author: k.author, size: k.size, v: k.at, cover: k.cover ? `/books/${k.id}.jpg` : "", page: at[k.id]?.page || 1, pages: at[k.id]?.pages || 0 }))); }
     if (a === "progress" && m === "POST") { const d = await body(), n = (x) => Math.max(1, Math.min(9999, Math.floor(+x) || 1)); if ((await this.files()).books.some((k) => k.id === d.id)) this.sql.exec("INSERT OR REPLACE INTO place VALUES(?,?,?)", d.id, n(d.page), n(d.pages)); return json({ ok: 1 }); }
     if (a === "push" && m === "GET") return json({ key: (await this.vapid()).pub });
@@ -315,9 +263,5 @@ export class Vault extends DurableObject {
     }
 
     throw new Fail(404, "Nothing here.");
-  }
-  stream(id, type) {
-    const parts = this.all("SELECT data FROM files WHERE id=? ORDER BY i", id).map((r) => r.data);
-    return new Response(new Blob(parts), { headers: { "content-type": type, "cache-control": "private, no-cache" } });
   }
 }

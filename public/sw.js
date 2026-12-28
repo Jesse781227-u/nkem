@@ -1,20 +1,23 @@
-// Change C with every release: the new version installs beside the old one and replaces it.
-const C = "shell-28", SHELL = ["/style.css", "/guide.css", "/app.js", "/common.js", "/guide.js", "/toys.js", "/icon-192.png", "/fonts/jost-latin-wght-normal.woff2", ...["perfume", "book", "heart", "handbag", "heel", "pile"].map((n) => `/icons/${n}.webp`)];
-self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then(async (c) => { await c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))); await c.add("/").catch(() => {}); })); });
+// V matches src/config.js. A new version installs beside the old one and replaces it whole.
+const V = "30", C = "shell-" + V, AT = `/v/${V}/`;
+const SHELL = ["style.css", "guide.css", "app.js", "common.js", "guide.js", "toys.js"].map((f) => AT + f);
+const KEEP = ["/icon-192.png", "/fonts/newsreader-latin-opsz-normal.woff2", "/fonts/hanken-grotesk-latin-wght-normal.woff2", "/fonts/geist-mono-latin-wght-normal.woff2", "/icons/heart.webp"];
+self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(Promise.all([caches.open(C).then(async (c) => { await c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))); await Promise.all(["/", "/api/today", "/api/books", "/api/past", "/api/letter"].map((u) => c.add(u).catch(() => {}))); }), caches.open("keep").then((c) => c.addAll(KEEP))])); });
 self.addEventListener("activate", (e) => e.waitUntil(Promise.all([self.clients.claim(), caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith("shell-") && n !== C).map((n) => caches.delete(n))))])));
 const LIVE = ["/api/today", "/api/books", "/api/me", "/api/saved", "/api/past", "/api/letter"];
 self.addEventListener("fetch", (e) => {
   const q = e.request, u = new URL(q.url), p = u.pathname;
   if (q.method !== "GET" || u.origin !== location.origin || p.endsWith(".pdf") || p.startsWith("/m/") || p === "/add" || p.startsWith("/add/")) return;
-  const keep = async (r) => { if (r.status === 200 && !r.redirected) { const k = r.clone(), c = await caches.open(C); await c.put(p === "/" ? "/" : q, k).catch(() => {}); } return r; };
+  const put = async (box, r) => { if (r.status === 200 && !r.redirected) { const k = r.clone(); await caches.open(box).then((c) => c.put(p === "/" ? "/" : q, k)).catch(() => {}); } return r; };
   const old = () => caches.match(p === "/" ? "/" : q);
   // Fresh when the internet is quick, the saved copy after four seconds or with no signal.
   if (q.mode === "navigate" || LIVE.includes(p)) {
-    const net = fetch(q).then((r) => { e.waitUntil(keep(r.clone()).catch(() => {})); return r; }); net.catch(() => {});
+    const net = fetch(q).then((r) => { e.waitUntil(put(C, r.clone())); return r; }); net.catch(() => {});
     return e.respondWith(Promise.race([net, new Promise((_, no) => setTimeout(no, 4000))]).catch(async () => (await old()) || net));
   }
-  if (p.startsWith("/api/") && !p.startsWith("/api/audio/")) return;
-  e.respondWith(old().then((hit) => hit || fetch(q).then(keep)));
+  if (p.startsWith("/api/")) return;
+  // Covers, photos, fonts and the book reader are kept across versions.
+  e.respondWith(old().then((hit) => hit || fetch(q).then((r) => put(p.startsWith("/v/") ? C : "keep", r))));
 });
 self.addEventListener("push", (e) => {
   let n = { title: "Good morning", body: "Your poem is ready." };

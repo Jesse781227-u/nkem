@@ -27,6 +27,8 @@ export function toast(msg) {
   t.textContent = msg; t.classList.add("on"); clearTimeout(timer); timer = setTimeout(() => t.classList.remove("on"), 4200);
 }
 const P = {
+  today: '<path d="M4 5h7v14H4zM13 5h7v14h-7z" fill="currentColor" stroke="none"/>', shelf: '<path d="M3.500 4.500h4v15h-4zM9 4.500h4v15H9zM14.300 5.600l3.900-1 3.800 14.300-3.900 1z" fill="currentColor" stroke="none"/>', saved: '<path d="M6 3.500h12v17l-6-4.300-6 4.300z" fill="currentColor" stroke="none"/>',
+  check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', down: '<path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/>', moon: '<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/>', love: '<path d="M12 20.500S3.500 15.300 3.500 9.200A4.700 4.700 0 0 1 12 6.400a4.700 4.700 0 0 1 8.500 2.800c0 6.100-8.500 11.300-8.500 11.300z"/>',
   more: '<g fill="currentColor" stroke="none"><circle cx="5.500" cy="12" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="18.500" cy="12" r="1.900"/></g>', copy: '<rect x="8" y="8" width="11" height="11" rx="2.500"/><path d="M5 15V7.500A2.500 2.500 0 0 1 7.500 5H15"/>',
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>', pause: '<path d="M8 5.5v13M16 5.5v13" stroke-width="3"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.500 15.400 12 20 12 20z"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400"/>',
