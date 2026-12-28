@@ -1,0 +1,7 @@
+{
+  // The short address. It only passes requests to the app, which does all the checking.
+  "name": "nkemjika",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-01",
+  "services": [{ "binding": "APP", "service": "nkem" }]
+}

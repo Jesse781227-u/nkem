@@ -41,6 +41,13 @@ jobs:
         run: npx wrangler deploy
       - name: Set the key
         run: printf '%s' "$KEY" | npx wrangler secret put KEY
+      - name: The short address
+        run: |
+          cd door
+          npx wrangler pages project create nkemjika --production-branch main || true
+          npx wrangler pages deploy --branch main --commit-dirty=true
+          D=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/nkemjika" | jq -r '.result.subdomain')
+          echo "SHORT $D"; echo "SITE=https://$D" >> "$GITHUB_ENV"
       - name: Check it
         run: |
           echo "SITE $SITE"
