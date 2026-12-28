@@ -1,5 +1,5 @@
 // Change C with every release: the new version installs beside the old one and replaces it.
-const C = "shell-25", SHELL = ["/style.css", "/guide.css", "/app.js", "/common.js", "/guide.js", "/toys.js", "/icon-192.png", "/fonts/jost-latin-wght-normal.woff2", ...["perfume", "book", "heart", "handbag", "heel", "pile"].map((n) => `/icons/${n}.webp`)];
+const C = "shell-26", SHELL = ["/style.css", "/guide.css", "/app.js", "/common.js", "/guide.js", "/toys.js", "/icon-192.png", "/fonts/jost-latin-wght-normal.woff2", ...["perfume", "book", "heart", "handbag", "heel", "pile"].map((n) => `/icons/${n}.webp`)];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then(async (c) => { await c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))); await c.add("/").catch(() => {}); })); });
 self.addEventListener("activate", (e) => e.waitUntil(Promise.all([self.clients.claim(), caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith("shell-") && n !== C).map((n) => caches.delete(n))))])));
 const LIVE = ["/api/today", "/api/books", "/api/me", "/api/saved", "/api/past", "/api/letter"];

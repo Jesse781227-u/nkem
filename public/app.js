@@ -33,7 +33,7 @@ const player = new Audio(); player.preload = "auto";
 let stop = null;
 const blobs = new Map();
 const sound = (id, v) => { const k = id + v; if (!blobs.has(k)) blobs.set(k, api("audio/" + id, { raw: true }).then((r) => r.blob()).then((b) => URL.createObjectURL(b)).catch((e) => { blobs.delete(k); throw e; })); return blobs.get(k); };
-// Reads p aloud and calls light(i) with the line being spoken. Returns the round button and seek(i).
+// Reads p aloud and calls light(i) with the line being spoken. light(-1) means all of them.
 function listenBar(p, lines, light) {
   let state = "idle", url = null, raf = 0;
   const face = h("span", { class: "i" }, icon("play")), btn = h("button", { class: "play", "aria-label": "Read it to me" }, face);
@@ -41,7 +41,7 @@ function listenBar(p, lines, light) {
   const at = (f) => { const i = ends.findIndex((e) => f < e / sum); light(i < 0 ? lines.length - 1 : i); };
   const show = (s) => { state = s; btn.classList.toggle("wait", s === "wait"); face.replaceChildren(icon(s === "play" ? "pause" : "play")); btn.setAttribute("aria-label", s === "play" ? "Pause" : s === "pause" ? "Carry on" : s === "wait" ? "Getting the voice" : "Read it to me"); };
   const halt = () => { cancelAnimationFrame(raf); player.pause(); if ("speechSynthesis" in window) speechSynthesis.cancel(); show("idle"); };
-  const finish = () => { halt(); setTimeout(() => state === "idle" && light(0), 1800); };
+  const finish = () => { halt(); setTimeout(() => state === "idle" && light(-1), 900); };
   const loop = () => { const d = isFinite(player.duration) && player.duration > 0 ? player.duration : 0; at(d ? player.currentTime / d : 0); raf = requestAnimationFrame(loop); };
   const phoneVoice = () => {
     if (!("speechSynthesis" in window)) { show("idle"); return toast("The voice is not ready yet. Try again in a minute."); }
@@ -64,47 +64,29 @@ function listenBar(p, lines, light) {
     start();
   };
   sound(p.id, "").then((u) => { url = u; }).catch(() => {});
-  return { btn, seek(i) { if ((state === "play" || state === "pause") && player.src === url && isFinite(player.duration)) player.currentTime = (ends[i - 1] || 0) / sum * player.duration + .02; } };
+  return btn;
 }
 
 // ---------- today
 // A different print of her each day.
 const withPhoto = (day) => { const P = T.photos || [], n = Math.floor(Date.parse(day) / 864e5); return { items: ["heart", "handbag", "perfume", "heel", "book", ...(P.length ? ["photo:" + P[n % P.length]] : [])] }; };
-// Verse keeps its own lines. Long prose is broken where a reader would breathe.
-function linesOf(body, max = 62) {
-  const out = [];
-  for (const l of body.split("\n").map((x) => x.trim()).filter(Boolean)) {
-    if (l.length <= max + 2) { out.push(l); continue; }
-    let cur = "";
-    for (const bit of l.split(/(?<=[,;:.!?\u2026\u2014])\s+/).flatMap((b) => b.length <= 72 ? [b] : b.match(/.{1,60}(?:\s|$)/g).map((x) => x.trim()))) {
-      if (cur && (cur + " " + bit).length > max) { out.push(cur); cur = bit; } else cur = cur ? cur + " " + bit : bit;
-    }
-    if (cur) out.push(cur);
-  }
-  return out;
-}
 const tint = (c) => { $('meta[name="theme-color"]').content = c; };
-// The poem screen: one line, the voice, and her things underneath.
+// The morning screen: her four lines, the voice, and her things underneath.
 function poemScreen(p, left, right) {
-  const lines = linesOf(p.body), n = lines.length; let i = -1, t = 0;
-  const words = h("span"), line = h("button", { class: "line", "aria-label": n > 1 ? "Next line" : null }, words), count = h("span", { class: "count" });
-  const show = (k) => { if (k === i) return; const first = i < 0; i = k; clearTimeout(t); const put = () => { words.textContent = lines[i]; words.className = lines[i].length > 36 ? "long" : ""; count.textContent = n > 1 ? `${i + 1} of ${n}` : ""; }; if (first) put(); else { words.classList.add("off"); t = setTimeout(put, 160); } };
-  const voice = listenBar(p, lines, show), step = (d) => { const k = (i + d + n) % n; show(k); voice.seek(k); };
-  let x = null; line.addEventListener("touchstart", (e) => { x = e.touches[0].clientX; }, { passive: true });
-  line.addEventListener("touchend", (e) => { const d = e.changedTouches[0].clientX - x; if (Math.abs(d) > 40) { e.preventDefault(); step(d < 0 ? 1 : -1); } });
-  line.onclick = () => { if (n > 1) step(1); };
-  const heart = h("button", { class: "heart", "aria-label": "Keep this poem", "aria-pressed": String(p.saved) }, pic("heart"));
+  const lines = p.body.split("\n"), rows = lines.map((l) => h("span", {}, l)), four = h("p", { class: "four" }, rows);
+  // Sized so each line stays on one row, never smaller than 17px.
+  const long = Math.max(...lines.map((l) => l.length)), wide = Math.min(innerWidth, 560) - 48; four.style.fontSize = Math.max(17, Math.min(30, wide / (long * .455))).toFixed(1) + "px";
+  const voice = listenBar(p, lines, (i) => { four.classList.toggle("on", i >= 0); rows.forEach((r, k) => r.classList.toggle("cur", k === i)); });
+  const heart = h("button", { class: "heart", "aria-label": "Keep this one", "aria-pressed": String(p.saved) }, pic("heart"));
   heart.onclick = async () => { p.saved = !p.saved; heart.setAttribute("aria-pressed", String(p.saved)); if (p.saved) tick("pop"); try { await api("save", { json: { id: p.id, on: p.saved } }); } catch (e) { p.saved = !p.saved; heart.setAttribute("aria-pressed", String(p.saved)); toast(e.message); } };
-  const who = p.author || `From ${T.from}`, by = p.title && !p.body.toLowerCase().includes(p.title.toLowerCase()) ? `${p.title}, by ${who}` : who;
-  const pit = h("div", { class: "pit" }); show(0);
-  const whole = h("div", { class: "poem" }); for (const l of p.body.split("\n")) whole.append(l.trim() ? h("p", {}, l) : h("div", { class: "gap" }));
-  return { pit, el: h("section", { class: "morning" }, pit, h("div", { class: "hi" }, left, right), line, h("div", { class: "under" }, h("p", {}, by), h("div", { class: "listen" }, count, voice.btn, heart))), whole: n > 1 && h("section", {}, h("h2", {}, p.title || "For you"), whole, h("p", { class: "by" }, who)) };
+  const pit = h("div", { class: "pit" });
+  return { pit, el: h("section", { class: "morning" }, pit, h("div", { class: "hi" }, left, right), h("div", { class: "say" }, four, h("p", { class: "by" }, p.author), h("div", { class: "listen" }, h("span"), voice, heart))) };
 }
-const poemRow = (p, back) => h("button", { class: "kept", onclick: () => onePoem(p, back) }, pic(thingFor(p.id)), h("span", {}, h("b", {}, p.title || "For you"), h("small", {}, p.day ? niceDay(p.day) : p.author || `From ${T.from}`)));
+const poemRow = (p, back) => h("button", { class: "kept", onclick: () => onePoem(p, back) }, pic(thingFor(p.id)), h("span", {}, h("b", {}, p.body.split("\n")[0].replace(/[,;:]$/, "")), h("small", {}, p.day ? niceDay(p.day) : p.author || `From ${T.from}`)));
 function onePoem(p, back) {
   stop?.(); box?.destroy(); box = null;
   const s = poemScreen(p, h("button", { class: "back", onclick: () => go(back) }, icon("back"), "Back"), h("span", {}, p.day ? shortDay(p.day) : ""));
-  $("main,.home").replaceWith(h("div", { class: "home" }, s.el, h("div", { class: "more" }, s.whole))); scrollTo(0, 0); toybox(s.pit, withPhoto(p.day || T.day));
+  $("main,.home").replaceWith(h("div", { class: "home" }, s.el)); scrollTo(0, 0); toybox(s.pit, withPhoto(p.day || T.day));
 }
 // Notifications: null when they can't be offered or are already on, otherwise a click handler.
 async function pushOffer() {
@@ -149,7 +131,7 @@ async function ask() {
 async function todayView(main) {
   T = await api("today");
   if (!T.poem) return main.append(h("h1", { class: "title" }, "Today's poem is on its way."));
-  const hr = new Date().getHours(), { pit, el, whole } = poemScreen(T.poem, h("span", {}, `Good ${hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening"}, ${T.name}`), h("span", {}, shortDay(T.day)));
+  const hr = new Date().getHours(), { pit, el } = poemScreen(T.poem, h("span", {}, `Good ${hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening"}, ${T.name}`), h("span", {}, shortDay(T.day)));
   const home = h("div", { class: "home" }, el);
   main.replaceWith(home);
   const start = () => { if (tab === "today" && pit.isConnected) toybox(pit, withPhoto(T.day)); };
@@ -157,7 +139,7 @@ async function todayView(main) {
   // On her iPhone, install first, so the birthday surprise opens inside the app.
   if (greeted) start(); else { greeted = true; if (preview || (ios && !standalone && !store.get("noinstall"))) installGuide(greet); else greet(); }
   const [a, books, past] = await Promise.all([ask(), api("books").catch(() => []), api("past").catch(() => [])]);
-  home.append(h("div", { class: "more" }, [whole, a, books.length && h("section", {}, h("h2", {}, "From your shelf"), h("div", { class: "shelf" }, books.slice(0, 6).map(bookCard))), past.length && h("section", {}, h("h2", {}, "Earlier mornings"), past.slice(0, 7).map((p) => poemRow(p, "today")))].filter(Boolean)));
+  home.append(h("div", { class: "more" }, [a, books.length && h("section", {}, h("h2", {}, "From your shelf"), h("div", { class: "shelf" }, books.slice(0, 6).map(bookCard))), past.length && h("section", {}, h("h2", {}, "Earlier mornings"), past.slice(0, 7).map((p) => poemRow(p, "today")))].filter(Boolean)));
 }
 
 // ---------- birthday
@@ -262,7 +244,7 @@ async function savedView(main) {
   main.append(h("h1", { class: "title" }, "Saved"));
   main.append(h("button", { class: "kept letterlink", onclick: () => letter() }, pic("heart"), h("b", {}, `Birthday message from ${T.from}`)));
   const list = await api("saved");
-  if (!list.length) return main.append(h("p", { class: "quiet" }, "Tap the heart on a poem and it stays here."));
+  if (!list.length) return main.append(h("p", { class: "quiet" }, "Tap the heart on a morning and it stays here."));
   main.append(...list.map((p) => poemRow(p, "saved")));
 }
 

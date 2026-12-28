@@ -224,8 +224,8 @@ export class Vault extends DurableObject {
     const safely = async (f) => { try { await f(); } catch (e) { console.error(e.message); return e.message; } };
     await safely(() => this.move());
     const d = today(), p = this.poemFor(d); if (!p) return;
-    // Today first, then the next six mornings, two recordings a run.
-    const soon = [p, ...this.all("SELECT * FROM poems WHERE id<>? ORDER BY used IS NOT NULL, used, pos LIMIT 6", p.id)].filter((x) => !this.has(x.id)).slice(0, 2);
+    // Today first, then the next nine mornings.
+    const soon = [p, ...this.all("SELECT * FROM poems WHERE id<>? ORDER BY used IS NOT NULL, used, pos LIMIT 9", p.id)].filter((x) => !this.has(x.id)).slice(0, 7);
     for (const x of soon) { const err = await safely(() => this.speak(x.id)); if (err) { this.set("voiceError", err); break; } }
     if (!this.get("origin") || this.get("lastPush") === d || lagos().getUTCHours() < HOUR) return;
     this.set("lastPush", d);
