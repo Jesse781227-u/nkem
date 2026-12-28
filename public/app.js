@@ -64,15 +64,6 @@ function listenBar(p, lines, light) {
 // ---------- today
 // A different print of her each day.
 const withPhoto = (day) => { const P = T.photos || [], n = Math.floor(Date.parse(day) / 864e5); return { items: ["heart", "handbag", "perfume", "heel", "book", ...(P.length ? ["photo:" + P[n % P.length]] : [])] }; };
-function prints() {
-  if (!T.photos?.length) return null;
-  const look = (i) => {
-    const row = h("div", { class: "row" }, T.photos.map((u) => h("div", {}, h("img", { src: u, alt: T.name }))));
-    const el = h("div", { class: "viewer", role: "dialog", "aria-label": "Photos", tabIndex: -1 }, row, h("button", { class: "btn plain", onclick: () => el.remove() }, "Close"));
-    el.addEventListener("keydown", (e) => e.key === "Escape" && el.remove()); document.body.append(el); row.scrollLeft = i * row.clientWidth; el.focus();
-  };
-  return h("section", {}, h("h2", {}, "You"), h("div", { class: "strip prints" }, T.photos.map((u, i) => h("button", { "aria-label": `Photo ${i + 1}`, onclick: () => look(i) }, h("img", { src: u, alt: "", loading: "lazy", draggable: false })))));
-}
 // Verse keeps its own lines. Long prose is broken where a reader would breathe.
 function linesOf(body, max = 62) {
   const out = [];
@@ -160,33 +151,16 @@ async function todayView(main) {
   // On her iPhone, install first, so the birthday surprise opens inside the app.
   if (greeted) start(); else { greeted = true; if (preview || (ios && !standalone && !store.get("noinstall"))) installGuide(greet); else greet(); }
   const [a, books, past] = await Promise.all([ask(), api("books").catch(() => []), api("past").catch(() => [])]);
-  home.append(h("div", { class: "more" }, [whole, a, prints(), books.length && h("section", {}, h("h2", {}, "From your shelf"), h("div", { class: "strip" }, books.slice(0, 12).map(bookCard))), past.length && h("section", {}, h("h2", {}, "Earlier mornings"), past.slice(0, 7).map((p) => poemRow(p, "today")))].filter(Boolean)));
+  home.append(h("div", { class: "more" }, [whole, a, books.length && h("section", {}, h("h2", {}, "From your shelf"), h("div", { class: "shelf" }, books.slice(0, 6).map(bookCard))), past.length && h("section", {}, h("h2", {}, "Earlier mornings"), past.slice(0, 7).map((p) => poemRow(p, "today")))].filter(Boolean)));
 }
 
 // ---------- birthday
-// Her things fall in and her photo lands. Then his words, a line at a time, in the same quiet space.
-// She taps to move on, or it moves by itself at reading speed.
-function birthday(after) {
-  const pit = h("div", { class: "pit" }), name = h("h1", {}, T.name), words = h("span"), line = h("div", { class: "line", "aria-live": "polite" }, words);
-  const open = h("button", { class: "btn open" }, `A message from ${T.from}`), skip = h("button", { class: "skip" }, "Skip");
-  const el = h("div", { class: "bday front", role: "dialog", "aria-label": "Your birthday message" }, name, line, pit, skip, open);
-  let lines, i = -1, t = 0, quiet = 0;
-  const end = () => { clearTimeout(t); store.set("bday", T.day); el.classList.add("leave"); setTimeout(() => { el.remove(); scrollTo(0, 0); after?.(); notifyGuide(); }, 320); };
-  const show = (k) => {
-    clearTimeout(t); clearTimeout(quiet); i = k; words.classList.add("off");
-    quiet = setTimeout(() => { words.textContent = lines[i]; words.className = lines[i].length > 36 ? "long" : ""; }, i ? 220 : 420);
-    if (i === lines.length - 2) box?.drop?.("heart");
-    if (i === lines.length - 1) { box?.drop?.("heart"); return finale(); }
-    const wait = () => { t = setTimeout(() => document.hidden ? wait() : show(i + 1), 1500 + lines[i].length * 55); }; wait();
-  };
-  const finale = () => { el.classList.remove("playing"); skip.replaceChildren("Read it again"); skip.onclick = () => { el.classList.add("playing"); skip.replaceChildren("Skip"); skip.onclick = end; show(0); }; open.replaceChildren("Today's poem"); open.onclick = end; };
-  open.onclick = async () => {
-    open.disabled = true;
-    try { lines = linesOf((await api("letter")).text, 46); } catch (e) { toast(e.message); open.disabled = false; return; }
-    open.disabled = false; el.classList.add("playing", "started"); show(0);
-  };
-  line.onclick = () => { if (el.classList.contains("playing") && i < lines.length - 1) show(i + 1); };
-  skip.onclick = end;
+// His whole message at once, with her things falling in underneath.
+async function birthday(after) {
+  let L; try { L = await api("letter"); } catch { return after?.(); }
+  const pit = h("div", { class: "pit" }), open = h("button", { class: "btn open" }, "Today's poem");
+  const el = h("div", { class: "bday front", role: "dialog", "aria-label": "Your birthday message" }, h("p", { class: "wish" }, L.text.replace(/I love you\.$/, "I\u00a0love\u00a0you.")), pit, open);
+  open.onclick = () => { store.set("bday", T.day); el.classList.add("leave"); setTimeout(() => { el.remove(); scrollTo(0, 0); after?.(); notifyGuide(); }, 280); };
   document.body.append(el); toybox(pit, { items: ["heart", "handbag", "perfume", "heel", "book", ...(T.photos?.[0] ? ["photo:" + T.photos[0]] : [])] });
 }
 // The whole message on one page, from Saved.
@@ -198,7 +172,7 @@ async function letter() {
 
 // ---------- books
 // A solid book. Drag sideways to spin it, flick to send it round, tap to read.
-function solid(b, open, rest = -24) {
+function solid(b, open, rest = 0) {
   const s = h("span", { class: "solid" }, h("span", { class: "f", style: b.cover ? `background-image:url(${b.cover})` : null }, b.cover ? "" : b.title), h("span", { class: "b" }, pic("heart")), h("span", { class: "s" }, b.title), h("span", { class: "p" }), h("span", { class: "t" }));
   let r = rest, v = 0, x = null, moved = 0, lt = 0, raf = 0;
   const set = () => s.style.setProperty("--r", r.toFixed(1) + "deg");
