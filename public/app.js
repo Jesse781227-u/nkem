@@ -5,7 +5,13 @@ const standalone = matchMedia("(display-mode: standalone)").matches || navigator
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 let T, tab = "today", greeted = false;
-const swReady = "serviceWorker" in navigator ? navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).catch(() => null) : Promise.resolve(null);
+// Looks for a new version every time the app is opened, and swaps to it straight away if she hasn't touched anything yet.
+let touched = false; addEventListener("pointerdown", () => { touched = true; }, { once: true, capture: true });
+const swReady = "serviceWorker" in navigator ? navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((r) => {
+  const look = () => r.update().catch(() => {}); look(); document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => { if (!touched) location.reload(); }, { once: true });
+  return navigator.serviceWorker.ready;
+}).catch(() => null) : Promise.resolve(null);
 
 // ---------- her objects
 const THINGS = ["perfume", "handbag", "heel", "heart", "book"];
