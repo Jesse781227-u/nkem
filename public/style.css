@@ -3,6 +3,7 @@
 /* One quiet palette: white things, black type, and red only for hearts. --a --b --l --spot also colour the 3D objects. */
 :root{--bg:#f1f1ef;--ink:#1b1b1b;--soft:#656561;--rule:#d8d8d4;--spot:#e5383b;--a:#f6f5f2;--b:#d9d7d1;--l:#fff;--nav:104px;--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;background:var(--bg)}
 body{font:400 17px/1.45 "Jost","Futura",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh;-webkit-tap-highlight-color:transparent}
 h1,h2{font-weight:400;line-height:1.16;text-wrap:balance}

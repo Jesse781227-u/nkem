@@ -36,7 +36,7 @@ jobs:
           fi
           echo "SITE=https://nkem.$S.workers.dev" >> "$GITHUB_ENV"
       - name: Private storage
-        run: npx wrangler r2 bucket create nkem-files || npx wrangler r2 bucket info nkem-files
+        run: npx wrangler r2 bucket info nkem-files || npx wrangler r2 bucket create nkem-files
       - name: Deploy
         run: npx wrangler deploy
       - name: Set the key
