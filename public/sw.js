@@ -1,5 +1,5 @@
 // V matches src/config.js. A new version installs beside the old one and replaces it whole.
-const V = "30", C = "shell-" + V, AT = `/v/${V}/`;
+const V = "31", C = "shell-" + V, AT = `/v/${V}/`;
 const SHELL = ["style.css", "guide.css", "app.js", "common.js", "guide.js", "toys.js"].map((f) => AT + f);
 const KEEP = ["/icon-192.png", "/fonts/newsreader-latin-opsz-normal.woff2", "/fonts/hanken-grotesk-latin-wght-normal.woff2", "/fonts/geist-mono-latin-wght-normal.woff2", "/icons/heart.webp"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(Promise.all([caches.open(C).then(async (c) => { await c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))); await Promise.all(["/", "/api/today", "/api/books", "/api/past", "/api/letter"].map((u) => c.add(u).catch(() => {}))); }), caches.open("keep").then((c) => c.addAll(KEEP))])); });

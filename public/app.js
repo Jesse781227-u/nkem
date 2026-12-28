@@ -238,14 +238,14 @@ async function savedView(main) {
   const [L, past, books, kept] = await Promise.all([api("letter").catch(() => null), api("past").catch(() => []), api("books").catch(() => []), onPhone()]);
   const loved = past.filter((p) => p.saved), mine = books.filter((b) => kept.has(fileKey(b))), many = (n, a, b) => n === 1 ? `1 ${a}` : `${n} ${b}`;
   const paper = (t, x, r) => h("span", { class: "x paper", style: `--x:${x}px;--r:${r}deg` }, t), image = (u, x, r) => h("span", { class: "x", style: `--x:${x}px;--r:${r}deg;background-image:url("${u}")` });
-  const lean = [[-24, -11], [22, 9], [0, -2]];
+  const lean = [[-22, -10], [22, 9], [0, -2]], at = (i, n) => n === 1 ? [0, -4] : lean[i];
   const bag = (name, count, inside, none, open) => h("button", { class: "bag", onclick: open }, h("span", { class: "in" }, inside.length ? inside : h("span", { class: "none" }, none), h("span", { class: "front" }, pic("heart"))), h("span", { class: "name" }, name), h("small", {}, count));
   const shots = [...new Set(past.map((p) => photoOf(p.day)).filter(Boolean))].slice(0, 2).map((u, i) => image(u, ...lean[i]));
   main.append(h("div", { class: "head" }, h("h1", {}, "Saved")), h("div", { class: "bags" },
     bag("Messages", many(L ? 1 : 0, "message", "messages"), L ? [paper("", 20, 8), paper(L.text, -6, -5)] : [], "Nothing yet", () => messages(L)),
     bag("Mornings", many(past.length, "poem", "poems"), [...shots, ...(past[0] ? [paper(past[0].body, 0, -3)] : [])], "Nothing yet", () => poems("Mornings", past, "")),
-    bag("Loved", many(loved.length, "poem", "poems"), loved.slice(0, 3).map((p, i) => paper(p.body, ...lean[i])), "Tap the heart on a poem", () => poems("Loved", loved, "Tap the heart on a poem and it stays here.")),
-    bag("Books", `${mine.length} of ${books.length} on phone`, (mine.length ? mine : books).filter((b) => b.cover).slice(0, 3).reverse().map((b, i) => image(b.cover, ...lean[i])), "Nothing yet", () => offline(books))));
+    bag("Loved", many(loved.length, "poem", "poems"), loved.slice(0, 3).map((p, i, A) => paper(p.body, ...at(i, A.length))), "Tap the heart on a poem", () => poems("Loved", loved, "Tap the heart on a poem and it stays here.")),
+    bag("Books", `${mine.length} of ${books.length} on phone`, (mine.length ? mine : books).filter((b) => b.cover).slice(0, 3).reverse().map((b, i, A) => image(b.cover, ...at(i, A.length))), "Nothing yet", () => offline(books))));
 }
 function list(title, ...kids) {
   box?.destroy(); box = null; const m = h("main", {}, h("div", { class: "headback" }, h("button", { "aria-label": "Back to Saved", onclick: () => go("saved") }, icon("back")), h("h1", {}, title)), ...kids);
