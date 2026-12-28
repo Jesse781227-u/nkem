@@ -90,10 +90,10 @@ export class Vault extends DurableObject {
       CREATE TABLE IF NOT EXISTS subs(endpoint TEXT PRIMARY KEY, sub TEXT);
     `);
     // Bring the collection in line with poems.js on every deploy, keeping hearts and history.
-    const stamp = JSON.stringify([SEED, VOICE]);
-    if (this.get("voice") !== VOICE) { for (const { id } of this.all("SELECT id FROM audio")) this.dropAudio(id); this.set("voice", VOICE); }
+    const stamp = JSON.stringify([SEED, VOICE, 2]);
+    if (this.get("voice") !== VOICE + " 2") { for (const { id } of this.all("SELECT id FROM audio")) this.dropAudio(id); this.set("voice", VOICE + " 2"); }
     if (this.get("seed") !== stamp) {
-      const keep = SEED.map((p, i) => { const id = "p-" + p.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"); s.exec("INSERT INTO poems(id,title,author,body,status,pos) VALUES(?,?,?,?,'queued',?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, author=excluded.author, body=excluded.body, pos=excluded.pos", id, p.title, p.author, p.body, i); return id; });
+      const keep = SEED.map((p, i) => { const id = "p-" + p.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"); const was = this.one("SELECT body FROM poems WHERE id=?", id); if (was && was.body !== p.body) this.dropAudio(id); s.exec("INSERT INTO poems(id,title,author,body,status,pos) VALUES(?,?,?,?,'queued',?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, author=excluded.author, body=excluded.body, pos=excluded.pos", id, p.title, p.author, p.body, i); return id; });
       for (const { id } of this.all("SELECT id FROM poems")) if (!keep.includes(id)) { this.dropAudio(id); s.exec("DELETE FROM poems WHERE id=?", id); s.exec("DELETE FROM days WHERE poem=?", id); }
       this.set("seed", stamp);
     }
