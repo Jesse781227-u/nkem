@@ -1,0 +1,52 @@
+name: Put it live
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: live, cancel-in-progress: false }
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      KEY: ${{ secrets.KEY }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the two secrets are here
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Add the secret CLOUDFLARE_API_TOKEN first."; exit 1; }
+          [ ${#KEY} -ge 22 ] || { echo "::error::Add the secret KEY first."; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Find the account and its workers.dev address
+        run: |
+          set -euo pipefail
+          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "https://api.cloudflare.com/client/v4$1" "${@:2}"; }
+          A=$(api /accounts)
+          N=$(echo "$A" | jq '.result | length')
+          [ "$N" = 1 ] || { echo "$A" | jq -c '{success, errors, count: (.result | length)}'; echo "::error::The token should see exactly one account, it sees $N."; exit 1; }
+          ID=$(echo "$A" | jq -r '.result[0].id'); echo "::add-mask::$ID"; echo "CLOUDFLARE_ACCOUNT_ID=$ID" >> "$GITHUB_ENV"
+          S=$(api "/accounts/$ID/workers/subdomain" | jq -r '.result.subdomain // empty')
+          if [ -z "$S" ]; then
+            S="jesse-$(openssl rand -hex 3)"
+            api "/accounts/$ID/workers/subdomain" -X PUT -d "{\"subdomain\":\"$S\"}" | jq -c '{success, errors}'
+          fi
+          echo "SITE=https://nkem.$S.workers.dev" >> "$GITHUB_ENV"
+      - name: Private storage
+        run: npx wrangler r2 bucket create nkem-files || npx wrangler r2 bucket info nkem-files
+      - name: Deploy
+        run: npx wrangler deploy
+      - name: Set the key
+        run: printf '%s' "$KEY" | npx wrangler secret put KEY
+      - name: Check it
+        run: |
+          echo "SITE $SITE"
+          for i in $(seq 1 20); do
+            C=$(curl -s -o /tmp/s -w '%{http_code}' -H "cookie: k=$KEY" "$SITE/api/today" || true); [ "$C" = 200 ] && break; echo "waiting, $C"; sleep 10
+          done
+          echo "without the key: $(curl -s -o /dev/null -w '%{http_code}' "$SITE/")"
+          curl -s -H "cookie: k=$KEY" "$SITE/api/status"; echo
+          [ "$C" = 200 ]
