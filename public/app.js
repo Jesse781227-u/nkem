@@ -1,5 +1,6 @@
 import { $, h, api, toast, icon, pdfjs } from "./common.js";
 import { guide } from "./guide.js";
+import { usView, shareSheet, beam } from "./us.js";
 const app = $("#app");
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -46,7 +47,7 @@ function poemScreen(p, left, right) {
   const four = h("p", { class: "four" }, lines.map((l) => h("span", {}, l)));
   // As large as fits one row per line, but never too small to enjoy.
   four.style.fontSize = Math.max(20, Math.min(34, wide / (long * .425))).toFixed(1) + "px";
-  const love = h("button", { class: "love", "aria-label": "Love this one", "aria-pressed": String(!!p.saved) }, icon("love"));
+  const love = h("button", { class: "love", "aria-label": "Love this one", "aria-pressed": String(!!p.saved) }, icon("love")); love.hidden = T.me === "him";
   love.onclick = async () => { const set = () => love.setAttribute("aria-pressed", String(p.saved)); p.saved = !p.saved; set(); try { await api("save", { json: { id: p.id, on: p.saved } }); } catch (e) { p.saved = !p.saved; set(); toast(e.message); } };
   return h("section", { class: "morning" }, h("div", { class: "hi" }, left, right), h("div", { class: "say" }, four, h("div", { class: "sign" }, h("span", { class: "mono" }, p.author), love)));
 }
@@ -69,7 +70,7 @@ async function pushOffer() {
       if (await Notification.requestPermission() !== "granted") throw new Error("Notifications are off. Turn them on in Settings, under Notifications.");
       const k = (await key).replace(/-/g, "+").replace(/_/g, "/");
       const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(k), (c) => c.charCodeAt(0)) });
-      await api("push", { json: s.toJSON() }); document.querySelectorAll(".ask").forEach((x) => x.remove()); done(); toast(`Done. See you at ${T.hour} am.`);
+      await api("push", { json: s.toJSON() }); document.querySelectorAll(".ask").forEach((x) => x.remove()); done(); toast(T.me === "him" ? "Done. Notifications are on." : `Done. See you at ${T.hour} am.`);
     } catch (e) { toast(e.message); b.disabled = false; }
   };
 }
@@ -82,18 +83,19 @@ function installGuide(then) {
     const el = h("div", { class: "gate", style: "position:fixed;inset:0;z-index:30" }, h("h1", {}, "Open this in Safari"), h("p", {}, "Copy the link, open Safari and paste it in the address bar."), h("div", { style: "display:grid;gap:8px" }, h("button", { class: "btn plain", onclick: () => navigator.clipboard.writeText(link).then(() => toast("Copied. Now open Safari."), () => toast("Could not copy it. Press and hold the link in your messages.")) }, "Copy the link"), h("button", { style: "min-height:52px;text-align:center", onclick: () => { el.remove(); then(); } }, "Carry on here")));
     return document.body.append(el);
   }
-  guide({ kind: "install", name: T.name, line: firstLine(), hour: T.hour, title: "Put this on your Home Screen", skip: preview ? "Close" : "Not now", onskip: () => { store.set("noinstall", "1"); then(); } });
+  guide({ kind: "install", brief: T.me === "him", name: T.app, line: firstLine(), hour: T.hour, title: "Put this on your Home Screen", skip: preview ? "Close" : "Not now", onskip: () => { store.set("noinstall", "1"); then(); } });
 }
 async function notifyGuide() {
-  if (!standalone || store.get("nonotify")) return;
-  const act = await pushOffer(); if (!act) return;
+  if (T.me === "him" || !standalone || store.get("nonotify")) return false;
+  const act = await pushOffer(); if (!act) return false;
   act.label = "Send me a poem every morning";
   guide({ kind: "notify", name: T.name, line: firstLine(), hour: T.hour, title: "Let a poem wake you up", action: act, skip: "Not now", onskip: () => store.set("nonotify", "1") });
+  return true;
 }
 async function ask() {
   if (ios && !standalone) return h("div", { class: "ask" }, h("h2", {}, "Keep this on your Home Screen"), h("button", { class: "btn", onclick: () => installGuide(() => {}) }, "Show me how"));
   const act = await pushOffer();
-  return act && h("div", { class: "ask" }, h("h2", {}, "Wake up to one of these"), h("button", { class: "btn", onclick: (e) => act(e.currentTarget, () => {}) }, "Send me a poem every morning"));
+  return act && h("div", { class: "ask" }, h("h2", {}, T.me === "him" ? `Know when ${T.partner} asks where you are` : "Wake up to one of these"), h("button", { class: "btn", onclick: (e) => act(e.currentTarget, () => {}) }, T.me === "him" ? "Turn on notifications" : "Send me a poem every morning"));
 }
 async function todayView(main) {
   T = await api("today");
@@ -102,7 +104,7 @@ async function todayView(main) {
   const home = h("div", { class: "home" }, el);
   main.replaceWith(home); backdrop(el, T.day);
   swReady.then(() => setTimeout(() => (T.photos || []).forEach((u) => fetch(u).catch(() => {})), 3000));
-  const greet = () => { if (T.birthday && store.get("bday") !== T.day) birthday(); else notifyGuide(); };
+  const greet = () => { if (T.birthday && store.get("bday") !== T.day) birthday(); else notifyGuide().then((shown) => { if (!shown && (standalone || !ios)) shareSheet(T, store, () => go("us")); }); };
   // On her iPhone, install first, so the birthday surprise opens inside the app.
   if (!greeted) { greeted = true; if (preview || (ios && !standalone && !store.get("noinstall"))) installGuide(greet); else greet(); }
   const [a, books, kept] = await Promise.all([ask(), api("books").catch(() => []), onPhone()]);
@@ -244,7 +246,7 @@ async function savedView(main) {
   main.append(h("div", { class: "head" }, h("h1", {}, "Saved")), h("div", { class: "bags" },
     bag("Messages", many(L ? 1 : 0, "message", "messages"), L ? [paper("", 20, 8), paper(L.text, -6, -5)] : [], "Nothing yet", () => messages(L)),
     bag("Mornings", many(past.length, "poem", "poems"), [...shots, ...(past[0] ? [paper(past[0].body, 0, -3)] : [])], "Nothing yet", () => poems("Mornings", past, "")),
-    bag("Loved", many(loved.length, "poem", "poems"), loved.slice(0, 3).map((p, i, A) => paper(p.body, ...at(i, A.length))), "Tap the heart on a poem", () => poems("Loved", loved, "Tap the heart on a poem and it stays here.")),
+    T.me === "him" ? "" : bag("Loved", many(loved.length, "poem", "poems"), loved.slice(0, 3).map((p, i, A) => paper(p.body, ...at(i, A.length))), "Tap the heart on a poem", () => poems("Loved", loved, "Tap the heart on a poem and it stays here.")),
     bag("Books", `${mine.length} of ${books.length} on phone`, (mine.length ? mine : books).filter((b) => b.cover).slice(0, 3).reverse().map((b, i, A) => image(b.cover, ...at(i, A.length))), "Nothing yet", () => offline(books))));
 }
 function list(title, ...kids) {
@@ -275,12 +277,12 @@ async function offline(books) {
 }
 
 // ---------- frame
-const views = { today: todayView, books: booksView, saved: savedView };
+const views = { today: todayView, books: booksView, saved: savedView, us: (main) => usView(main, { T, store, ask, ios, here: () => tab === "us" }) };
 async function go(t) {
   tab = t; box?.destroy(); box = null; 
   const main = h("main");
   const item = (k, i, l) => h("button", { onclick: () => go(k), "aria-current": t === k ? "page" : null }, icon(i), l);
-  app.replaceChildren(main, h("nav", { class: "tabs" }, h("div", {}, item("today", "today", "Today"), item("books", "shelf", "Books"), item("saved", "saved", "Saved"))));
+  app.replaceChildren(main, h("nav", { class: "tabs" }, h("div", {}, item("today", "today", "Today"), item("books", "shelf", "Books"), item("saved", "saved", "Saved"), item("us", "us", "Us"))));
   scrollTo(0, 0);
   try { if (!T) T = await api("today"); await views[t](main); }
   catch (e) { if (e.status === 401) return gate(); (main.isConnected ? main : $(".home")).replaceChildren(h("h1", { class: "title" }, "Not loading"), h("p", {}, e.message), h("button", { class: "btn", style: "margin-top:20px", onclick: () => go(t) }, "Try again")); }
@@ -288,4 +290,9 @@ async function go(t) {
 function gate() { app.replaceChildren(h("div", { class: "gate" }, h("h1", {}, "This one is private"), h("p", {}, "Open the link you were sent, and it will let you in."))); }
 let lastDay = new Date().toDateString();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && new Date().toDateString() !== lastDay) { lastDay = new Date().toDateString(); if (!$(".reader") && T) go("today"); } });
-go("today");
+// Each time the app is opened, the spot is refreshed if sharing is on.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) beam(store).then((d) => { if (d && tab === "us" && !$(".reader")) go("us"); }); });
+beam(store).then((d) => { if (d && tab === "us") go("us"); });
+const first = new URLSearchParams(location.search).get("go") === "us" ? "us" : "today";
+if (first === "us") { greeted = true; history.replaceState(null, "", "/"); }
+go(first);

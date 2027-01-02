@@ -26,7 +26,7 @@ main{max-width:600px;margin:auto;padding:calc(34px + var(--top)) 20px calc(150px
 /* the bar at the bottom: what is behind it melts away */
 nav.tabs{position:fixed;inset:auto 0 0;z-index:5;height:calc(var(--nav) + 34px + var(--bot));padding:34px 0 var(--bot);pointer-events:none}
 nav.tabs::before{content:"";position:absolute;inset:0;background:linear-gradient(#12121200,#121212e6 45%,#121212);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-mask:linear-gradient(#0000,#000 45%);mask:linear-gradient(#0000,#000 45%)}
-nav.tabs div{position:relative;display:flex;justify-content:center;gap:26px}
+nav.tabs div{position:relative;display:flex;justify-content:center;gap:4px}
 nav.tabs button{pointer-events:auto;width:84px;min-height:64px;display:grid;justify-items:center;align-content:center;gap:3px;font-size:13px;color:#8d8d8a;transition:color .2s}
 nav.tabs svg{width:27px;height:27px;transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
 nav.tabs [aria-current]{color:var(--ink)}nav.tabs button:active svg{transform:scale(.84)}
@@ -92,6 +92,16 @@ nav.tabs [aria-current]{color:var(--ink)}nav.tabs button:active svg{transform:sc
 .row .th{width:78px;height:78px;border-radius:3px;background:#2b2b2c center/cover;display:grid;place-items:center;overflow:hidden}.row.act .th{width:62px;height:88px}.row .th img{width:44px}
 .row b{display:block;font:400 20px/1.14 var(--serif);letter-spacing:-.025em;text-wrap:balance}.row small{display:block;margin-top:7px}.row:not(.act):active{opacity:.6}
 .row .do{min-width:76px;min-height:44px;text-align:right;font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#6a6a6a}.row .bar{margin-top:9px}
+
+/* us: how far apart, on a plain outline of home */
+.sub{margin-top:10px;color:var(--soft);max-width:34em}.sub+.btn,.sub+.stack{margin-top:26px}
+.sub.serif{font-size:27px;margin-top:4px}
+.stack{display:grid;gap:10px}.stack .btn+small{text-align:center}
+.apart{font-size:clamp(52px,16vw,76px);letter-spacing:-.05em;line-height:.95}
+.map{display:block;width:100%;margin:22px 0 10px;overflow:visible}.map .land{fill:#1e1e1f;stroke:#3a3a3b;stroke-width:1}.map .way{stroke:#8d8d8a;stroke-width:1.2;stroke-dasharray:3 4;stroke-linecap:round}
+.map text{font:400 12px var(--mono);fill:var(--ink);paint-order:stroke;stroke:#121212;stroke-width:4px}.map .him{fill:var(--ink)}.map .her{fill:var(--spot)}
+.who{display:grid;grid-template-columns:1fr auto;gap:2px 16px;align-items:center;padding:18px 0;border-top:1px solid var(--rule)}.who h2{font-size:25px}.who small{grid-column:1}.who a{grid-row:1/3;grid-column:2;min-height:44px;display:grid;place-items:center;color:var(--ink);font-size:15px;text-underline-offset:4px;text-decoration-color:#6a6a6a}
+.usend{margin-top:20px}.stop{min-height:52px;text-align:center;color:var(--soft)}
 
 /* birthday and message */
 .bday{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto}

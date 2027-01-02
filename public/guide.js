@@ -28,7 +28,7 @@ function phone(name, line, old) {
     h("div", { class: "lock" }));
   return h("div", { class: "device device-iphone", "aria-hidden": "true" }, h("div", { class: "device-frame" }, h("div", { class: "device-screen" }, scr)), h("div", { class: "device-stripe" }), h("div", { class: "device-header" }), h("div", { class: "device-sensors" }), h("div", { class: "device-btns" }), h("div", { class: "device-power" }), h("div", { class: "device-home" }), h("div", { class: "finger" }));
 }
-export function guide({ kind, name, line, hour, title, action, onskip, skip }) {
+export function guide({ kind, name, line, hour, title, action, onskip, skip, brief }) {
   const old = safari > 0 && safari < 26;
   const install = [
     old ? { on: ".old", tap: ".t-share", say: ["Tap Share", "At the bottom of Safari. A square with an arrow pointing up"] } : { on: ".chrome", tap: ".t-more", say: ["Tap the menu button", "The three dots beside the address bar. On newer iPhones it can look like lines"] },
@@ -38,7 +38,7 @@ export function guide({ kind, name, line, hour, title, action, onskip, skip }) {
     { on: ".desk", tap: ".t-open", say: S.open(name) },
   ].filter(Boolean);
   const notify = [{ on: ".app", tap: ".t-ask", say: S.ask }, { on: ".app,.alert", tap: ".t-allow", say: S.allow }, { on: ".lock", y: 330, say: S.done(hour) }];
-  const steps = kind === "notify" ? notify : [...install, ...notify];
+  const steps = kind === "notify" ? notify : brief ? install : [...install, ...notify];
   const dev = phone(name, line, old), finger = $(".finger", dev), stage = h("div", { class: "stage" }, dev);
   const say = h("div", { class: "say", "aria-live": "polite" });
   const dots = h("div", { class: "dots" }, steps.map((s, i) => h("button", { "aria-label": `Step ${i + 1}: ${s.say[0]}`, onclick: () => { auto = false; run(i); } }, h("i"))));

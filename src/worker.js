@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { SEED } from "./poems.js";
 import { newVapid, send } from "./push.js";
+import { near, km } from "./places.js";
 import { NAME, FROM, BIRTHDAY, HOUR, V } from "./config.js";
 import { env as ENV } from "cloudflare:workers";
 
@@ -13,15 +14,20 @@ class Fail extends Error { constructor(status, msg) { super(msg); this.status = 
 
 const same = (a) => { if (!KEY || typeof a !== "string" || a.length !== KEY.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ KEY.charCodeAt(i); return d === 0; };
 // Jesse's own link to add books. Its key is worked out from KEY, so there is no second secret to look after.
-let addKey;
-const adding = () => addKey ||= (async () => { const e = new TextEncoder(), k = await crypto.subtle.importKey("raw", e.encode("add:" + KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", k, e.encode("books"))))).replace(/\+/g, "-").replace(/\//g, "_").slice(0, 32); })();
+// "jesse" is his own link into the app, so it can tell the two of them apart.
+const keys = {};
+const derive = (word) => keys[word] ||= (async () => { const e = new TextEncoder(), k = await crypto.subtle.importKey("raw", e.encode("add:" + KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", k, e.encode(word))))).replace(/\+/g, "-").replace(/\//g, "_").slice(0, 32); })();
+const adding = () => derive("books");
+// "her", "him", or nobody.
+const whose = async (k) => !KEY ? "" : same(k) ? "her" : equal(k, await derive("jesse")) ? "him" : "";
+const linkKey = async (who) => who === "him" ? derive("jesse") : KEY;
 const equal = (a, b) => { if (typeof a !== "string" || a.length !== b.length) return false; let d = 0; for (let i = 0; i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 const cookieKey = (req) => /(?:^|;\s*)k=([^;]*)/.exec(req.headers.get("cookie") || "")?.[1];
 
 const SAFE = {
   "x-robots-tag": "noindex, nofollow", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
   "strict-transport-security": "max-age=31536000", "cross-origin-opener-policy": "same-origin", "cross-origin-resource-policy": "same-origin",
-  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(self), payment=(), usb=()",
   "content-security-policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
 };
 const TYPES = { css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8" };
@@ -40,8 +46,8 @@ async function handle(req, env) {
   const u = new URL(req.url), p = u.pathname, home = () => env.VAULT.get(env.VAULT.idFromName("home"));
   if (tooMany(req)) return new Response("Too many requests", { status: 429 });
   if (p.startsWith("/m/")) {
-    if (!same(p.slice(3).replace(/\.webmanifest$/, ""))) return blank();
-    return new Response(JSON.stringify({ id: "/", name: NAME, short_name: NAME, start_url: "/?k=" + KEY, scope: "/", display: "standalone", background_color: "#121212", theme_color: "#121212", icons: [192, 512].map((s) => ({ src: `/icon-${s}.png`, sizes: `${s}x${s}`, type: "image/png", purpose: "any maskable" })) }), { headers: { "content-type": "application/manifest+json", "cache-control": "no-store" } });
+    const k = p.slice(3).replace(/\.webmanifest$/, ""); if (!await whose(k)) return blank();
+    return new Response(JSON.stringify({ id: "/", name: NAME, short_name: NAME, start_url: "/?k=" + k, scope: "/", display: "standalone", background_color: "#121212", theme_color: "#121212", icons: [192, 512].map((s) => ({ src: `/icon-${s}.png`, sizes: `${s}x${s}`, type: "image/png", purpose: "any maskable" })) }), { headers: { "content-type": "application/manifest+json", "cache-control": "no-store" } });
   }
   // Styles and scripts live under the version number, so a phone never mixes an old file with a new one.
   const v = /^\/v\/(\w+)\/([a-z]+\.(css|js))$/.exec(p);
@@ -64,14 +70,15 @@ async function handle(req, env) {
   }
   if (p === "/" && u.searchParams.has("k")) {
     // Swap the key in the link for a cookie, then drop it from the address bar.
-    if (!same(u.searchParams.get("k"))) return blank();
+    const k = u.searchParams.get("k"); if (!await whose(k)) return blank();
     u.searchParams.delete("k");
-    return new Response(null, { status: 302, headers: { location: u.pathname + u.search, "cache-control": "no-store", "set-cookie": `k=${KEY}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000${u.protocol === "https:" ? "; Secure" : ""}` } });
+    return new Response(null, { status: 302, headers: { location: u.pathname + u.search, "cache-control": "no-store", "set-cookie": `k=${k}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000${u.protocol === "https:" ? "; Secure" : ""}` } });
   }
-  if (!same(cookieKey(req))) return p.startsWith("/api/") ? json({ error: "Open the link you were sent." }, 401) : blank();
-  if (p !== "/") return home().fetch(req);
+  const who = await whose(cookieKey(req));
+  if (!who) return p.startsWith("/api/") ? json({ error: "Open the link you were sent." }, 401) : blank();
+  if (p !== "/") { const h = new Headers(req.headers); h.set("x-who", who); return home().fetch(new Request(req, { headers: h })); }
   const page = await env.ASSETS.fetch(new Request(new URL("/", u)));
-  const html = (await page.text()).replaceAll("%NAME%", NAME).replaceAll("%V%", V).replace("<!--manifest-->", `<link rel="manifest" href="/m/${KEY}.webmanifest">`);
+  const html = (await page.text()).replaceAll("%NAME%", NAME).replaceAll("%V%", V).replace("<!--manifest-->", `<link rel="manifest" href="/m/${await linkKey(who)}.webmanifest">`);
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 export default {
@@ -93,7 +100,9 @@ export class Vault extends DurableObject {
       CREATE TABLE IF NOT EXISTS place(id TEXT PRIMARY KEY, page INTEGER, pages INTEGER);
       DROP TABLE IF EXISTS audio; DROP TABLE IF EXISTS files;
       CREATE TABLE IF NOT EXISTS subs(endpoint TEXT PRIMARY KEY, sub TEXT);
+      CREATE TABLE IF NOT EXISTS spot(who TEXT PRIMARY KEY, lat REAL, lon REAL, acc REAL, place TEXT, at INTEGER);
     `);
+    if (!this.all("PRAGMA table_info(subs)").some((c) => c.name === "who")) s.exec("ALTER TABLE subs ADD COLUMN who TEXT DEFAULT 'her'");
     // Bring the collection in line with poems.js on every deploy, keeping hearts and history.
     const stamp = JSON.stringify(SEED);
     if (this.get("seed") !== stamp) {
@@ -194,14 +203,14 @@ export class Vault extends DurableObject {
     if (!this.get("origin") || this.get("lastPush") === d || lagos().getUTCHours() < HOUR) return;
     this.set("lastPush", d);
     const bd = d.slice(5) === BIRTHDAY;
-    await this.push(bd ? `Happy birthday, ${NAME}` : `Good morning, ${NAME}`, bd ? `${FROM} left something here for you.` : p.body.split("\n")[0]);
+    await this.push(bd ? `Happy birthday, ${NAME}` : `Good morning, ${NAME}`, bd ? `${FROM} left something here for you.` : p.body.split("\n")[0], "her");
   }
-  async push(title, body) {
-    const vapid = await this.vapid(), origin = this.get("origin");
+  async push(title, body, who, go = "") {
+    const vapid = await this.vapid(), origin = this.get("origin"), navigate = `${origin}/?k=${await linkKey(who)}${go && "&go=" + go}`;
     let sent = 0, errors = [];
-    for (const { endpoint, sub } of this.all("SELECT * FROM subs")) {
+    for (const { endpoint, sub } of this.all("SELECT * FROM subs WHERE who=?", who)) {
       try {
-        const r = await send(JSON.parse(sub), { web_push: 8030, notification: { title, body, navigate: origin + "/?k=" + KEY } }, vapid, origin);
+        const r = await send(JSON.parse(sub), { web_push: 8030, notification: { title, body, navigate } }, vapid, origin);
         if (r.ok) sent++; else errors.push(r.status + " " + (await r.text()).slice(0, 120));
         if (r.status === 404 || r.status === 410) this.sql.exec("DELETE FROM subs WHERE endpoint=?", endpoint);
       } catch (e) { errors.push(e.message); }
@@ -214,6 +223,23 @@ export class Vault extends DurableObject {
     if (!v) { v = JSON.stringify(await newVapid()); if (!this.get("vapid")) this.set("vapid", v); v = this.get("vapid"); }
     return JSON.parse(v);
   }
+  // ---- where they both are. Only the last spot is kept, never a trail, and each sees the other only while sharing too.
+  spot(who) { return this.one("SELECT lat, lon, acc, place, at FROM spot WHERE who=?", who) || null; }
+  async where(m, who, other, mine, body) {
+    if (m === "DELETE") this.sql.exec("DELETE FROM spot WHERE who=?", who);
+    if (m === "POST") {
+      const d = await body(), num = (v, max) => typeof v === "number" && Math.abs(v) <= max;
+      if (!num(d.lat, 90) || !num(d.lon, 180)) throw new Fail(400, "Your phone did not give a spot. Try again.");
+      const on = this.spot(who);
+      // A late update must never switch sharing back on after someone has stopped.
+      if (!on && d.start !== true) throw new Fail(409, "You are not sharing.");
+      this.sql.exec("INSERT OR REPLACE INTO spot VALUES(?,?,?,?,?,?)", who, d.lat, d.lon, num(d.acc, 1e7) ? Math.round(Math.abs(d.acc)) : 0, near(d.lat, d.lon), Date.now());
+      if (!on) this.ctx.waitUntil(this.push(`${mine} is sharing with you`, this.spot(other) ? "Tap to see how far apart you are." : "Share your spot too, and you will see each other.", other, "us"));
+    }
+    const me = this.spot(who), them = this.spot(other);
+    return json({ me, sharing: !!them, them: me && them, km: me && them ? km(me, them) : null });
+  }
+
   // ---- requests
   async fetch(req) {
     try { return await this.route(req); }
@@ -231,6 +257,8 @@ export class Vault extends DurableObject {
     const str = (v, max) => String(v ?? "").trim().slice(0, max);
     if (url.origin !== this.get("origin")) this.set("origin", url.origin);
 
+    const who = req.headers.get("x-who") === "him" ? "him" : "her", him = who === "him", other = him ? "her" : "him", mine = him ? FROM : NAME, theirs = him ? NAME : FROM;
+
     if (root === "add") return this.shelf(req, url, a);
     if (root === "books" || root === "photos") {
       // Files are looked up in the bucket's own list, never by a path from the browser.
@@ -239,26 +267,38 @@ export class Vault extends DurableObject {
       const k = L.books.find((x) => x.id === id); if (!k || (ext === "jpg" && !k.cover)) throw new Fail(404, "Nothing here.");
       return ext === "jpg" ? this.send(k.cover, "image/jpeg", req) : this.send(k.key, "application/pdf", req);
     }
-    if (a === "me") return json({ name: NAME, from: FROM });
-    if (a === "link") return json({ link: url.origin + "/?k=" + KEY });
+    if (a === "me") return json({ name: mine, from: FROM });
+    if (a === "link") return json({ link: url.origin + "/?k=" + await linkKey(who) });
     // What is ready behind the scenes. Holds no personal text.
     if (a === "status") { const L = await this.files(true); return json({ v: V, books: L.books.length, covers: L.books.filter((x) => x.cover).length, photos: L.photos.length, message: L.message, phones: this.one("SELECT count(*) n FROM subs").n }); }
 
+    // Hearts and reading places are hers alone. He neither sees nor changes them.
+    const seen = (p) => p && him ? { ...p, saved: false } : p;
+    if (him && (a === "save" || a === "progress") && m === "POST") return json({ ok: 1 });
+    if (a === "where") return this.where(m, who, other, mine, body);
+    if (a === "nudge" && m === "POST") {
+      if (!this.spot(who) || !this.spot(other)) throw new Fail(409, `You both need to be sharing first.`);
+      const wait = 3e5 - (Date.now() - (+this.get("nudge:" + who) || 0)); if (wait > 0) throw new Fail(429, `You just asked. Try again in ${Math.ceil(wait / 6e4)} min.`);
+      const { sent } = await this.push(`${mine} is asking where you are`, "Tap to update your spot.", other, "us");
+      if (!sent) throw new Fail(409, `${theirs} has not turned on notifications yet.`);
+      this.set("nudge:" + who, Date.now()); return json({ ok: 1 });
+    }
+
     if (a === "today") {
-      const d = today(), p = this.poemFor(d), { photos } = await this.files().catch(() => ({ photos: [] })), bd = d.slice(5) === BIRTHDAY;
-      return json({ day: d, birthday: bd, name: NAME, from: FROM, hour: HOUR, photos: photos.map((k) => "/" + k), poem: this.view(p) });
+      const d = today(), p = this.poemFor(d), { photos } = await this.files().catch(() => ({ photos: [] })), bd = !him && d.slice(5) === BIRTHDAY;
+      return json({ me: who, app: NAME, partner: theirs, day: d, birthday: bd, name: mine, from: FROM, hour: HOUR, photos: photos.map((k) => "/" + k), poem: seen(this.view(p)) });
     }
     if (a === "letter") { const o = await this.env.FILES.get("message.txt"); if (!o) throw new Fail(404, "The message is not here yet."); return json({ text: (await o.text()).trim() }); }
     if (a === "save" && m === "POST") { const d = await body(); this.sql.exec("UPDATE poems SET saved=? WHERE id=?", d.on ? Date.now() : 0, str(d.id, 60)); return json({ ok: 1 }); }
-    if (a === "saved") return json(this.all("SELECT * FROM poems WHERE saved>0 ORDER BY saved DESC").map((p) => this.view(p)));
-    if (a === "past") return json(this.all("SELECT p.*, d.day FROM days d JOIN poems p ON p.id=d.poem WHERE d.day<=? ORDER BY d.day DESC", today()).map((p) => ({ ...this.view(p), day: p.day })));
-    if (a === "books") { const at = Object.fromEntries(this.all("SELECT * FROM place").map((r) => [r.id, r])), L = await this.files(true); return json(L.books.map((k) => ({ id: k.id, title: k.title, author: k.author, size: k.size, v: k.at, cover: k.cover ? `/books/${k.id}.jpg` : "", page: at[k.id]?.page || 1, pages: at[k.id]?.pages || 0 }))); }
+    if (a === "saved") return json(this.all("SELECT * FROM poems WHERE saved>0 ORDER BY saved DESC").map((p) => seen(this.view(p))).filter((p) => p.saved));
+    if (a === "past") return json(this.all("SELECT p.*, d.day FROM days d JOIN poems p ON p.id=d.poem WHERE d.day<=? ORDER BY d.day DESC", today()).map((p) => ({ ...seen(this.view(p)), day: p.day })));
+    if (a === "books") { const at = Object.fromEntries((him ? [] : this.all("SELECT * FROM place")).map((r) => [r.id, r])), L = await this.files(true); return json(L.books.map((k) => ({ id: k.id, title: k.title, author: k.author, size: k.size, v: k.at, cover: k.cover ? `/books/${k.id}.jpg` : "", page: at[k.id]?.page || 1, pages: at[k.id]?.pages || 0 }))); }
     if (a === "progress" && m === "POST") { const d = await body(), n = (x) => Math.max(1, Math.min(9999, Math.floor(+x) || 1)); if ((await this.files()).books.some((k) => k.id === d.id)) this.sql.exec("INSERT OR REPLACE INTO place VALUES(?,?,?)", d.id, n(d.page), n(d.pages)); return json({ ok: 1 }); }
     if (a === "push" && m === "GET") return json({ key: (await this.vapid()).pub });
     if (a === "push" && m === "POST") {
       const s = await body();
       if (!/^https:\/\//.test(s.endpoint || "") || !s.keys?.p256dh || !s.keys?.auth) throw new Fail(400, "This phone did not give a usable subscription.");
-      this.sql.exec("INSERT OR REPLACE INTO subs VALUES(?,?)", s.endpoint, JSON.stringify(s));
+      this.sql.exec("INSERT OR REPLACE INTO subs(endpoint,sub,who) VALUES(?,?,?)", s.endpoint, JSON.stringify(s), who);
       return json({ ok: 1 });
     }
 

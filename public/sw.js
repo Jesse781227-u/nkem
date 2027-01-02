@@ -1,6 +1,6 @@
 // V matches src/config.js. A new version installs beside the old one and replaces it whole.
-const V = "32", C = "shell-" + V, AT = `/v/${V}/`;
-const SHELL = ["style.css", "guide.css", "app.js", "common.js", "guide.js", "toys.js"].map((f) => AT + f);
+const V = "33", C = "shell-" + V, AT = `/v/${V}/`;
+const SHELL = ["style.css", "guide.css", "app.js", "common.js", "guide.js", "us.js", "toys.js"].map((f) => AT + f);
 const KEEP = ["/icon-192.png", "/fonts/newsreader-latin-opsz-normal.woff2", "/fonts/hanken-grotesk-latin-wght-normal.woff2", "/fonts/geist-mono-latin-wght-normal.woff2", "/icons/heart.webp"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(Promise.all([caches.open(C).then(async (c) => { await c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))); await Promise.all(["/", "/api/today", "/api/books", "/api/past", "/api/letter"].map((u) => c.add(u).catch(() => {}))); }), caches.open("keep").then((c) => c.addAll(KEEP))])); });
 self.addEventListener("activate", (e) => e.waitUntil(Promise.all([self.clients.claim(), caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith("shell-") && n !== C).map((n) => caches.delete(n))))])));
@@ -22,9 +22,9 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let n = { title: "Good morning", body: "Your poem is ready." };
   try { n = { ...n, ...e.data.json().notification }; } catch {}
-  e.waitUntil(self.registration.showNotification(n.title, { body: n.body, icon: "/icon-192.png", tag: "morning" }));
+  e.waitUntil(self.registration.showNotification(n.title, { body: n.body, icon: "/icon-192.png", tag: /go=us/.test(n.navigate) ? "us" : "morning", data: n.navigate || "/" }));
 });
 self.addEventListener("notificationclick", (e) => {
-  e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: "window" }).then((w) => w[0] ? w[0].focus().then((c) => c.navigate("/")) : self.clients.openWindow("/")));
+  e.notification.close(); const to = e.notification.data || "/";
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then((w) => w[0] ? w[0].focus().then((c) => c.navigate(to)) : self.clients.openWindow(to)));
 });

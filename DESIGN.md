@@ -7,6 +7,7 @@ Near-black, one tight serif, small mono captions. The colour comes from her book
 - Her signature: the Saved page is four stitched clutch bags with a heart clasp and her things peeking out.
 - Today: a different photo of her each day, lightly blurred, and four lines at most, all about her beauty and spoken to her as "you".
 - No tap sounds and no recitation. Her things to throw around sit under the birthday message and at the end of Today.
+- Us: how far apart they are. Each chooses to share, sees the other only while sharing, and only the last spot is kept. No map company is told anything; town names and the outline are in the app.
 - Releases: raise V in src/config.js and public/sw.js together.
 
 # Files in the private bucket (nkem-files), all managed from /add
