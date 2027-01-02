@@ -1,6 +1,6 @@
 import { $, h, api, toast, icon, pdfjs } from "./common.js";
 import { guide } from "./guide.js";
-import { usView, shareSheet, beam } from "./us.js";
+import { usView, shareSheet, live } from "./us.js";
 const app = $("#app");
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -290,9 +290,8 @@ async function go(t) {
 function gate() { app.replaceChildren(h("div", { class: "gate" }, h("h1", {}, "This one is private"), h("p", {}, "Open the link you were sent, and it will let you in."))); }
 let lastDay = new Date().toDateString();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && new Date().toDateString() !== lastDay) { lastDay = new Date().toDateString(); if (!$(".reader") && T) go("today"); } });
-// Each time the app is opened, the spot is refreshed if sharing is on.
-document.addEventListener("visibilitychange", () => { if (!document.hidden) beam(store).then((d) => { if (d && tab === "us" && !$(".reader")) go("us"); }); });
-beam(store).then((d) => { if (d && tab === "us") go("us"); });
+// If sharing is on, the spot is live for as long as the app is open.
+live(store);
 const first = new URLSearchParams(location.search).get("go") === "us" ? "us" : "today";
 if (first === "us") { greeted = true; history.replaceState(null, "", "/"); }
 go(first);

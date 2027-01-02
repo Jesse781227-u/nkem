@@ -237,7 +237,7 @@ export class Vault extends DurableObject {
       if (!on) this.ctx.waitUntil(this.push(`${mine} is sharing with you`, this.spot(other) ? "Tap to see how far apart you are." : "Share your spot too, and you will see each other.", other, "us"));
     }
     const me = this.spot(who), them = this.spot(other);
-    return json({ me, sharing: !!them, them: me && them, km: me && them ? km(me, them) : null });
+    return json({ me, sharing: !!them, them: me && them, km: me && them ? km(me, them) : null, now: Date.now() });
   }
 
   // ---- requests
@@ -279,7 +279,7 @@ export class Vault extends DurableObject {
     if (a === "nudge" && m === "POST") {
       if (!this.spot(who) || !this.spot(other)) throw new Fail(409, `You both need to be sharing first.`);
       const wait = 3e5 - (Date.now() - (+this.get("nudge:" + who) || 0)); if (wait > 0) throw new Fail(429, `You just asked. Try again in ${Math.ceil(wait / 6e4)} min.`);
-      const { sent } = await this.push(`${mine} is asking where you are`, "Tap to update your spot.", other, "us");
+      const { sent } = await this.push(`${mine} is asking where you are`, "Tap to go live on the map.", other, "us");
       if (!sent) throw new Fail(409, `${theirs} has not turned on notifications yet.`);
       this.set("nudge:" + who, Date.now()); return json({ ok: 1 });
     }
